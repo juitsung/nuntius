@@ -1,4 +1,4 @@
-name: RedezPhone
+name: Nuntius
 options:
   bundleIdPrefix: com.example
   deploymentTarget:
@@ -9,11 +9,11 @@ options:
 # Nuntius iPhone 公開版（GPL-2.0-or-later）：一個 App target，沒有第三方封閉 SDK
 # Nuntius public iPhone edition (GPL-2.0-or-later): one app target, no proprietary SDKs
 targets:
-  RedezPhone:
+  Nuntius:
     type: application
     platform: iOS
     sources:
-      - path: RedezPhone
+      - path: Nuntius
         # Info.plist 由下方 info 指定，不當成資源 / Info.plist is set under "info", never a resource
         excludes: ["Resources/Info.plist"]
       # 模型、SIP 引擎與共用畫面 / Models, SIP engine and shared screens
@@ -40,7 +40,7 @@ targets:
       - sdk: Intents.framework
       - sdk: UserNotifications.framework
     info:
-      path: RedezPhone/Resources/Info.plist
+      path: Nuntius/Resources/Info.plist
       properties:
         CFBundleDisplayName: Nuntius
         CFBundleName: Nuntius
@@ -73,34 +73,34 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         ENABLE_BITCODE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        SWIFT_OBJC_BRIDGING_HEADER: ../shared/apple/SIP/PJSUA/RedezPhone-Bridging-Header.h
+        SWIFT_OBJC_BRIDGING_HEADER: ../shared/apple/SIP/PJSUA/Nuntius-Bridging-Header.h
         GCC_PREPROCESSOR_DEFINITIONS: ["$(inherited)", "PJ_AUTOCONF=1"]
         # PJSIP 標頭檔（實機與模擬器各一份，由 configure 產生的設定可能不同）
         "HEADER_SEARCH_PATHS[sdk=iphoneos*]": ["$(inherited)", "$(PROJECT_DIR)/Vendor/pjsip.xcframework/ios-arm64/Headers"]
         "HEADER_SEARCH_PATHS[sdk=iphonesimulator*]": ["$(inherited)", "$(PROJECT_DIR)/Vendor/pjsip.xcframework/ios-arm64_x86_64-simulator/Headers"]
 
-  RedezPhoneTests:
+  NuntiusTests:
     type: bundle.unit-test
     platform: iOS
     sources:
-      - path: RedezPhoneTests
+      - path: NuntiusTests
     dependencies:
-      - target: RedezPhone
+      - target: Nuntius
     settings:
       base:
         # 單元測試 bundle 不需自備 Info.plist，由 Xcode 自動產生
         GENERATE_INFOPLIST_FILE: YES
-        # 載入時把介面語言固定為繁體中文（L10nTests.swift 的 RedezPhoneTestsSetup）
-        INFOPLIST_KEY_NSPrincipalClass: RedezPhoneTestsSetup
+        # 載入時把介面語言固定為繁體中文（L10nTests.swift 的 NuntiusTestsSetup）
+        INFOPLIST_KEY_NSPrincipalClass: NuntiusTestsSetup
 
 schemes:
-  RedezPhone:
+  Nuntius:
     build:
       targets:
-        RedezPhone: all
-        RedezPhoneTests: [test]
+        Nuntius: all
+        NuntiusTests: [test]
     run:
       config: Debug
     test:
       config: Debug
-      targets: [RedezPhoneTests]
+      targets: [NuntiusTests]

@@ -1,10 +1,10 @@
 import XCTest
-@testable import RedezPhone
+@testable import Nuntius
 
 /// 測試 bundle 載入時執行：單元測試固定以繁體中文執行（斷言使用中文字串）。
 /// Runs when the test bundle loads: unit tests always run in Traditional Chinese (assertions use Chinese strings).
-@objc(RedezPhoneTestsSetup)
-final class RedezPhoneTestsSetup: NSObject {
+@objc(NuntiusTestsSetup)
+final class NuntiusTestsSetup: NSObject {
     override init() {
         super.init()
         L10n.setForTest(.chinese)

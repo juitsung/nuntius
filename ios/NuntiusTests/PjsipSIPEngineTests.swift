@@ -1,5 +1,5 @@
 import XCTest
-@testable import RedezPhone
+@testable import Nuntius
 
 final class PjsipSIPEngineTests: XCTestCase {
     /// 從 SIP From/Remote 字串取出分機號碼

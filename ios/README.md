@@ -38,8 +38,8 @@ brew install xcodegen
 cd ios
 cp Config/Signing.local.xcconfig.example Config/Signing.local.xcconfig
 ./scripts/build-pjsip.sh   # 第一次（或升級 PJSIP 時）：下載並編譯 PJSIP，產生 Vendor/pjsip.xcframework
-xcodegen generate          # 依 project.yml 產生 RedezPhone.xcodeproj
-open RedezPhone.xcodeproj
+xcodegen generate          # 依 project.yml 產生 Nuntius.xcodeproj
+open Nuntius.xcodeproj
 ```
 
 1. `build-pjsip.sh` 會下載固定版本的 pjproject（預設 2.17，可用 `PJ_VERSION=… ./scripts/build-pjsip.sh` 更換），
@@ -88,12 +88,12 @@ QR Code 沒帶 `blf` 時，重新掃描不會清掉手機上已設定的 BLF 清
 ## 專案結構
 
 ```
-RedezPhone/
-  App/        RedezPhoneApp（進入點）、PhoneController（中央狀態）
+Nuntius/
+  App/        NuntiusApp（進入點）、PhoneController（中央狀態）
   Calls/      CallKitManager、AppCallAudio、BackgroundKeepAlive
   Services/   診斷記錄、简体中文轉換、關閉提醒
   UI/         撥號、更多、QR 掃描、聯絡人選擇
-RedezPhoneTests/        單元測試
+NuntiusTests/        單元測試
 scripts/build-pjsip.sh  編譯 PJSIP 為 xcframework
 docs/ARCHITECTURE.md    架構說明
 ../shared/apple/        模型、SIP 引擎（SIP/PJSUA 為 Objective-C 包裝）、儲存、共用畫面
@@ -103,4 +103,4 @@ docs/ARCHITECTURE.md    架構說明
 ## 授權
 
 本專案以 GPL-2.0-or-later 授權，見 [LICENSE](../LICENSE)、[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) 與 [SOURCE.md](../SOURCE.md)。
-App 內的「更多 → 關於 → 開源授權」顯示同一份 GPL 全文，元件清單在 `RedezPhone/Resources/ThirdPartyLicenses.json`。
+App 內的「更多 → 關於 → 開源授權」顯示同一份 GPL 全文，元件清單在 `Nuntius/Resources/ThirdPartyLicenses.json`。

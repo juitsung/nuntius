@@ -1,5 +1,5 @@
 import XCTest
-@testable import RedezPhone
+@testable import Nuntius
 
 /// 「開源授權」頁的資源是否確實打包進 App / The license screen's resources are really bundled in the app
 final class OpenSourceLicenseTests: XCTestCase {

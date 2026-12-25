@@ -1,5 +1,5 @@
 import XCTest
-@testable import RedezPhone
+@testable import Nuntius
 
 final class MessageStoreTests: XCTestCase {
     func testConversationsGroupSortAndUnread() {

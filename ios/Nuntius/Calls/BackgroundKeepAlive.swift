@@ -18,7 +18,7 @@ final class BackgroundKeepAlive: @unchecked Sendable {
     static let shared = BackgroundKeepAlive()
     static let settingKey = "redez.backgroundStandby"
 
-    private let queue = DispatchQueue(label: "RedezPhone.keepAlive", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "Nuntius.keepAlive", qos: .userInitiated)
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private var buffer: AVAudioPCMBuffer?

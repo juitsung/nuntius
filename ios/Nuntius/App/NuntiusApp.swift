@@ -2,7 +2,7 @@ import SwiftUI
 import Intents
 
 @main
-struct RedezPhoneApp: App {
+struct NuntiusApp: App {
     @StateObject private var phone = PhoneController.shared
     @Environment(\.scenePhase) private var scenePhase
 

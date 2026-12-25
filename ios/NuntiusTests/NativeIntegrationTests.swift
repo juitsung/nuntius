@@ -1,5 +1,5 @@
 import XCTest
-@testable import RedezPhone
+@testable import Nuntius
 
 @MainActor
 final class NativeIntegrationTests: XCTestCase {

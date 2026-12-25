@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// 介面語言：跟隨系統／繁體中文／简体中文／English。
-/// 简体中文由繁體原文自動轉換，見 ios/RedezPhone/Services/SimplifiedChinese.swift。
+/// 简体中文由繁體原文自動轉換，見 ios/Nuntius/Services/SimplifiedChinese.swift。
 /// App UI language: follow system / Traditional Chinese / Simplified Chinese / English.
 /// Simplified Chinese is converted from the Traditional source text.
 ///

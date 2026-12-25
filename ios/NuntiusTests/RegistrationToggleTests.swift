@@ -1,5 +1,5 @@
 import XCTest
-@testable import RedezPhone
+@testable import Nuntius
 
 /// 測試用：密碼存在記憶體，不碰 Keychain
 final class MemoryPasswordStorage: PasswordStorage {

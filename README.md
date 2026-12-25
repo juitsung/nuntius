@@ -37,9 +37,9 @@ This repository contains the public, open-source edition of the iOS app.
    ```
    cd ios
    xcodegen generate
-   open RedezPhone.xcodeproj
+   open Nuntius.xcodeproj
    ```
-5. Select the `RedezPhone` scheme and run it on your iPhone.
+5. Select the `Nuntius` scheme and run it on your iPhone.
 
 More details are in [SOURCE.md](SOURCE.md). For usage notes see [ios/README.md](ios/README.md), and for PBX setup see [shared/docs/REDEZ_LEGACY.md](shared/docs/REDEZ_LEGACY.md) (both in Chinese).
 

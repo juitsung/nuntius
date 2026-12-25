@@ -1,4 +1,4 @@
-@testable import RedezPhone
+@testable import Nuntius
 
 extension SIPAccount {
     /// 單元測試用的範例帳號 / Sample account for unit tests

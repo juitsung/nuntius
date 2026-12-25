@@ -24,17 +24,17 @@ cd ios
 cp Config/Signing.local.xcconfig.example Config/Signing.local.xcconfig
 ./scripts/build-pjsip.sh
 xcodegen generate
-open RedezPhone.xcodeproj
+open Nuntius.xcodeproj
 ```
 
 1. 在 `Signing.local.xcconfig` 填入您自己的 Team ID 與 bundle ID。只用模擬器時不必修改。
    Put your own Team ID and bundle ID in `Signing.local.xcconfig`. No changes are needed for the simulator.
 2. `build-pjsip.sh` 下載並編譯 PJSIP，產生 `ios/Vendor/pjsip.xcframework`；只需執行一次。
    `build-pjsip.sh` downloads and compiles PJSIP into `ios/Vendor/pjsip.xcframework`; run it once.
-3. 選擇 scheme「RedezPhone」後執行。/ Choose the `RedezPhone` scheme and run.
+3. 選擇 scheme「Nuntius」後執行。/ Choose the `Nuntius` scheme and run.
 
 不簽章、只確認能否編譯 / Compile check without signing:
 
 ```bash
-xcodebuild build -project RedezPhone.xcodeproj -scheme RedezPhone -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
+xcodebuild build -project Nuntius.xcodeproj -scheme Nuntius -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
 ```

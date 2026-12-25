@@ -17,7 +17,7 @@ final class DiagnosticsLog: @unchecked Sendable {
 
     /// 檔案大小上限（超過時裁成約一半）
     private let maxBytes = 512 * 1024
-    private let queue = DispatchQueue(label: "RedezPhone.diagnostics", qos: .utility)
+    private let queue = DispatchQueue(label: "Nuntius.diagnostics", qos: .utility)
     private let url: URL
     private let formatter: DateFormatter
 

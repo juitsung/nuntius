@@ -1,5 +1,5 @@
 import XCTest
-@testable import RedezPhone
+@testable import Nuntius
 
 /// 改名 Redez：舊設定與密碼的搬移 / Redez rename: migrating old settings and the password
 final class LegacyKeyMigrationTests: XCTestCase {

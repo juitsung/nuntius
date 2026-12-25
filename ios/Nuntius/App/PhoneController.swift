@@ -97,7 +97,7 @@ final class PhoneController: ObservableObject {
                 : "offline"
             Task { @MainActor in self?.networkPathChanged(signature, satisfied: path.status == .satisfied) }
         }
-        pathMonitor.start(queue: DispatchQueue(label: "RedezPhone.path"))
+        pathMonitor.start(queue: DispatchQueue(label: "Nuntius.path"))
 
         let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.standbyCheck() }

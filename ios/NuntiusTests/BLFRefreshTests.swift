@@ -1,5 +1,5 @@
 import XCTest
-@testable import RedezPhone
+@testable import Nuntius
 
 /// 記錄分機狀態更新次數的假引擎
 final class RefreshCountingEngine: MockSIPEngine {

@@ -1,5 +1,5 @@
 import XCTest
-@testable import RedezPhone
+@testable import Nuntius
 
 final class BLFTests: XCTestCase {
     // MARK: QR Code 佈建

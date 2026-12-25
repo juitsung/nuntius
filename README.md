@@ -18,18 +18,18 @@ This repository contains the public, open-source edition of the iOS app.
 ## Requirements
 
 - iPhone with iOS 17 or later
-- Xcode (latest version recommended)
+- A Mac with Xcode, including the iOS SDK (latest version recommended)
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`)
 - A SIP account on your PBX (provided as a QR code)
 
 ## Build
 
 1. Clone this repository.
-2. Build the PJSIP library with the included build script (see [SOURCE.md](SOURCE.md)). The prebuilt library is not included in this repository. You only need to do this once.
+2. Build the PJSIP library with the included build script. It downloads the unmodified [PJSIP 2.17](https://github.com/pjsip/pjproject/tree/2.17) source and creates `ios/Vendor/pjsip.xcframework`. The prebuilt library is not included in this repository. You only need to do this once.
    ```
    ./ios/scripts/build-pjsip.sh
    ```
-3. Copy the signing example and set your own Apple Developer Team ID:
+3. Copy the signing example, then put your own Apple Developer Team ID and bundle ID in `Signing.local.xcconfig`. No changes are needed if you only use the simulator.
    ```
    cp ios/Config/Signing.local.xcconfig.example ios/Config/Signing.local.xcconfig
    ```
@@ -39,9 +39,17 @@ This repository contains the public, open-source edition of the iOS app.
    xcodegen generate
    open Nuntius.xcodeproj
    ```
-5. Select the `Nuntius` scheme and run it on your iPhone.
+5. Select the `Nuntius` scheme and run it on your iPhone or the simulator.
 
-More details are in [SOURCE.md](SOURCE.md). For usage notes see [ios/README.md](ios/README.md), and for PBX setup see [shared/docs/REDEZ_LEGACY.md](shared/docs/REDEZ_LEGACY.md) (both in Chinese).
+To check that the app compiles without signing, run this in the `ios` folder:
+
+```
+xcodebuild build -project Nuntius.xcodeproj -scheme Nuntius -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
+```
+
+Every release has a matching tag, for example `ios-v0.1.0`.
+
+For usage notes see [ios/README.md](ios/README.md), and for PBX setup see [shared/docs/REDEZ_LEGACY.md](shared/docs/REDEZ_LEGACY.md) (both in Chinese).
 
 ## Account setup
 

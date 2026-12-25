@@ -103,5 +103,5 @@ docs/ARCHITECTURE.md    架構說明
 
 ## 授權
 
-本專案以 GPL-2.0-or-later 授權，見 [LICENSE](../LICENSE)、[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) 與 [SOURCE.md](../SOURCE.md)。
+本專案以 GPL-2.0-or-later 授權，見 [LICENSE](../LICENSE) 與 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
 App 內的「更多 → 關於 → 開源授權」顯示同一份 GPL 全文，元件清單在 `Nuntius/Resources/ThirdPartyLicenses.json`。

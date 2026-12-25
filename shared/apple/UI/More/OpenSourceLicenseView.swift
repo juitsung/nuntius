@@ -3,7 +3,7 @@ import SwiftUI
 /// 開源授權資訊：原始碼網址、GPL 全文與第三方元件清單。
 /// Open source information: source code URL, full GPL text and the third-party component list.
 enum OpenSourceInfo {
-    /// 著作權聲明（與 SOURCE.md、THIRD_PARTY_NOTICES.md 相同）/ Copyright notice (same as SOURCE.md and THIRD_PARTY_NOTICES.md)
+    /// 著作權聲明（與 THIRD_PARTY_NOTICES.md 相同）/ Copyright notice (same as THIRD_PARTY_NOTICES.md)
     static let copyright = "Copyright (C) 2026 洪易科技股份有限公司"
 
     /// 公開的原始碼網址 / Public source code URL

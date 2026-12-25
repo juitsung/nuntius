@@ -10,7 +10,7 @@ This program is free software, licensed under the GNU GPL version 2 or (at your 
 
 ## 取得原始碼 / Getting the source
 
-- 網址 URL：`https://example.com/TODO/nuntius`（TODO：公開後更新 / update once published）
+- 網址 URL：<https://github.com/juitsung/nuntius>
 - 每個發布版本都有對應的標籤，例如 `ios-v0.1.0` / Every release has a matching tag, e.g. `ios-v0.1.0`
 - PJSIP 2.17 的原始碼由建置腳本下載，上游未經修改：<https://github.com/pjsip/pjproject/tree/2.17>
   The build script downloads the unmodified PJSIP 2.17 source from upstream.

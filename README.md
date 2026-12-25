@@ -1,17 +1,64 @@
-# Nuntius — iPhone SIP 網路電話（公開版）/ iPhone SIP softphone (public edition)
+# Nuntius for iOS
 
-Copyright (C) 2026 洪易科技股份有限公司　·　GPL-2.0-or-later
+Nuntius is a simple SIP softphone for iPhone. It connects to an Asterisk-based PBX and lets you make and receive calls, see extension status, check voicemail, and send text messages.
 
-Nuntius 是 iPhone 用的 SIP 軟體電話，以 [PJSIP](https://github.com/pjsip/pjproject) 連接 Asterisk 等 PBX。
-Nuntius is a SIP softphone for iPhone that connects to PBXs such as Asterisk through [PJSIP](https://github.com/pjsip/pjproject).
+This repository contains the public, open-source edition of the iOS app.
 
-- 掃描 QR Code 設定分機帳號 / Extension setup by QR code
-- 撥號、接聽、保留、靜音、DTMF，整合 iPhone 原生通話畫面 / Calls, hold, mute, DTMF, with the native iPhone call screen (CallKit)
-- 分機之間傳送文字訊息（SIP MESSAGE）/ Text messages between extensions (SIP MESSAGE)
-- 分機狀態（BLF）、代接、語音信箱留言通知（MWI）/ Extension status (BLF), call pickup, voicemail indication (MWI)
-- 繁體中文、简体中文、English
+## Features
 
-使用與設定說明見 [ios/README.md](ios/README.md)，PBX 設定見 [shared/docs/REDEZ_LEGACY.md](shared/docs/REDEZ_LEGACY.md)。
-See [ios/README.md](ios/README.md) for usage and [shared/docs/REDEZ_LEGACY.md](shared/docs/REDEZ_LEGACY.md) for PBX setup (both in Chinese).
+- **Calls**: dial pad, incoming and outgoing calls, with native iPhone call screen (CallKit)
+- **Recents**: call history
+- **Extension status (BLF)**: see which extensions are idle, ringing, or busy, and tap to call
+- **Voicemail**: new / old message count (MWI) and one-tap voicemail access
+- **Messages**: chat with other extensions using SIP MESSAGE
+- **QR code sign-in**: scan a QR code from your PBX administrator to set up your account
+- **NAT / STUN** settings
+- **Languages**: Traditional Chinese, Simplified Chinese, English
 
-取得原始碼與建置方式 / Source code and building: [SOURCE.md](SOURCE.md)　·　第三方元件 / Third-party components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)　·　授權全文 / License: [LICENSE](LICENSE)
+## Requirements
+
+- iPhone with iOS 17 or later
+- Xcode (latest version recommended)
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`)
+- A SIP account on your PBX (provided as a QR code)
+
+## Build
+
+1. Clone this repository.
+2. Build the PJSIP library with the included build script (see [SOURCE.md](SOURCE.md)). The prebuilt library is not included in this repository. You only need to do this once.
+   ```
+   ./ios/scripts/build-pjsip.sh
+   ```
+3. Copy the signing example and set your own Apple Developer Team ID:
+   ```
+   cp ios/Config/Signing.local.xcconfig.example ios/Config/Signing.local.xcconfig
+   ```
+4. Generate the Xcode project and open it:
+   ```
+   cd ios
+   xcodegen generate
+   open RedezPhone.xcodeproj
+   ```
+5. Select the `RedezPhone` scheme and run it on your iPhone.
+
+More details are in [SOURCE.md](SOURCE.md). For usage notes see [ios/README.md](ios/README.md), and for PBX setup see [shared/docs/REDEZ_LEGACY.md](shared/docs/REDEZ_LEGACY.md) (both in Chinese).
+
+## Account setup
+
+Nuntius signs in by QR code only. Ask your PBX administrator for a provisioning QR code, then open the app and tap **Scan QR Code**. Provisioning links (`redez://provision…`) are also supported.
+
+## License
+
+Copyright (C) 2026 洪易科技股份有限公司 (Hong Yi Technology Co., Ltd.)
+
+This program is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License, version 2 or (at your option) any later version**. See [LICENSE](LICENSE).
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+Nuntius uses [PJSIP](https://www.pjsip.org/) (GPL-2.0-or-later) and other third-party components. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Contributing
+
+Source code: https://github.com/juitsung/nuntius
+
+Bug reports and pull requests are welcome. Please open an issue first for larger changes.

@@ -6,12 +6,8 @@ enum OpenSourceInfo {
     /// 著作權聲明（與 SOURCE.md、THIRD_PARTY_NOTICES.md 相同）/ Copyright notice (same as SOURCE.md and THIRD_PARTY_NOTICES.md)
     static let copyright = "Copyright (C) 2026 洪易科技股份有限公司"
 
-    /// TODO: 公開專案後，換成真正的原始碼網址（只需改這裡）
-    /// TODO: replace with the real source code URL once the project is published (only change it here)
-    static let sourceCodeURL = URL(string: "https://example.com/TODO/nuntius")!
-
-    /// 是否仍是暫用網址（畫面會顯示提醒）/ Still the placeholder? (the screen shows a reminder)
-    static var isPlaceholderURL: Bool { sourceCodeURL.host == "example.com" }
+    /// 公開的原始碼網址 / Public source code URL
+    static let sourceCodeURL = URL(string: "https://github.com/juitsung/nuntius")!
 
     /// 一個第三方元件（欄位對應 ThirdPartyLicenses.json）/ One third-party component (mirrors ThirdPartyLicenses.json)
     struct Component: Decodable, Identifiable, Equatable {
@@ -67,11 +63,7 @@ struct OpenSourceLicenseView: View {
                 Link(destination: OpenSourceInfo.sourceCodeURL) {
                     Label(tr("取得原始碼", "Get the Source Code"), systemImage: "chevron.left.forwardslash.chevron.right")
                 }
-            } header: { Text(tr("原始碼", "Source Code")) } footer: {
-                if OpenSourceInfo.isPlaceholderURL {
-                    Text(tr("原始碼網址尚未設定。", "The source code URL has not been set yet."))
-                }
-            }
+            } header: { Text(tr("原始碼", "Source Code")) }
 
             Section {
                 ForEach(components) { c in

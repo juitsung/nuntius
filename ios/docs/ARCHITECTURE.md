@@ -42,7 +42,7 @@ UI 只認 `PhoneController`；`PhoneController` 只認 `SIPEngine` 協定。
 ## 3. QR Code 註冊格式 v1
 
 ```
-redez://provision?v=1&user=<分機>&pass=<密碼>&domain=<PBX>[&port=5060][&transport=udp|tcp|tls][&name=<顯示名>][&auth=<驗證帳號>][&proxy=<外撥代理>]
+nuntius://provision?v=1&user=<分機>&pass=<密碼>&domain=<PBX>[&port=5060][&transport=udp|tcp|tls][&name=<顯示名>][&auth=<驗證帳號>][&proxy=<外撥代理>]
 ```
 
 - 必填：`user`、`pass`、`domain`

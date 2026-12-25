@@ -25,6 +25,7 @@
 			<string>com.redez.provision</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>nuntius</string>
 				<string>redez</string>
 				<string>etxphone</string>
 			</array>

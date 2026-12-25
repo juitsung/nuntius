@@ -59,7 +59,7 @@ python3 ../shared/tools/make_qr.py --user 1001 --pass 分機密碼 --domain pbx.
 QR 內容格式：
 
 ```
-redez://provision?v=1&user=1001&pass=分機密碼&domain=pbx.example.com&port=5060&transport=udp&name=測試分機
+nuntius://provision?v=1&user=1001&pass=分機密碼&domain=pbx.example.com&port=5060&transport=udp&name=測試分機
 ```
 
 也接受 JSON：`{"v":1,"user":"1001","pass":"…","domain":"pbx.example.com"}`。
@@ -69,7 +69,8 @@ JSON 寫 `"blf":["196","198"]`、`"blf":[196,198]` 或 `"blf":[{"number":"196","
 代接代碼可帶 `pickup=**`（指定代接前綴）與 `gpickup=*8`（群組代接）。`make_qr.py` 對應 `--blf 196,198`。
 語音信箱號碼可帶 `vm=*97`（預設 `*97`；`make_qr.py --vm 8500`），沒帶時保留手機上原本的設定。
 QR Code 沒帶 `blf` 時，重新掃描不會清掉手機上已設定的 BLF 清單。
-用 iPhone 內建相機掃 `redez://` 連結也會直接開啟 App 並套用。改名前的 `etxphone://` 連結與已印出的 QR Code 格式相同，仍可使用。
+用 iPhone 內建相機掃 `nuntius://` 連結也會直接開啟 App 並套用。舊的 `redez://`、`etxphone://` 連結與已印出的 QR Code 格式相同，仍可使用；
+要給舊版 App 掃描時，`make_qr.py` 加 `--legacy-scheme redez` 或 `--legacy-scheme etxphone`。
 
 ## 測試 PBX 的注意事項
 

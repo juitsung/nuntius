@@ -38,9 +38,9 @@ final class VoicemailSummaryTests: XCTestCase {
     }
 
     func testProvisioningVoicemailNumber() throws {
-        let p = try ProvisioningPayload.parse("redez://provision?v=1&user=146&pass=x&domain=pbx.example.com&vm=8500")
+        let p = try ProvisioningPayload.parse("nuntius://provision?v=1&user=146&pass=x&domain=pbx.example.com&vm=8500")
         XCTAssertEqual(p.makeAccount().voicemailSettings.number, "8500")
-        let q = try ProvisioningPayload.parse("redez://provision?v=1&user=146&pass=x&domain=pbx.example.com")
+        let q = try ProvisioningPayload.parse("nuntius://provision?v=1&user=146&pass=x&domain=pbx.example.com")
         XCTAssertNil(q.makeAccount().voicemail)
         XCTAssertEqual(q.makeAccount().voicemailSettings.number, "*97")
     }

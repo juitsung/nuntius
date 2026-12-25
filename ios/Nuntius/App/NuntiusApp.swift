@@ -15,7 +15,7 @@ struct NuntiusApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(phone)
-                // 從相機 App 或其他 App 開啟 redez://provision?... 也能直接設定
+                // 從相機 App 或其他 App 開啟 nuntius://provision?... 也能直接設定
                 .onOpenURL { url in
                     if let p = try? ProvisioningPayload.parse(url.absoluteString) { phone.apply(p) }
                 }

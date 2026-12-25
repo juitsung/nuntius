@@ -45,7 +45,7 @@ More details are in [SOURCE.md](SOURCE.md). For usage notes see [ios/README.md](
 
 ## Account setup
 
-Nuntius signs in by QR code only. Ask your PBX administrator for a provisioning QR code, then open the app and tap **Scan QR Code**. Provisioning links (`redez://provision…`) are also supported.
+Nuntius signs in by QR code only. Ask your PBX administrator for a provisioning QR code, then open the app and tap **Scan QR Code**. Provisioning links (`nuntius://provision…`) are also supported.
 
 ## License
 

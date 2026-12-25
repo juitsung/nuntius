@@ -7,7 +7,7 @@ final class BLFTests: XCTestCase {
     func testURIBLFList() throws {
         let p = try ProvisioningPayload.parse(
             
-            "redez://provision?user=146&pass=x&domain=pbx.example.com&blf=196,198")
+            "nuntius://provision?user=146&pass=x&domain=pbx.example.com&blf=196,198")
         let a = p.makeAccount()
         XCTAssertEqual(a.blfEntries.map(\.number), ["196", "198"])
         XCTAssertNil(a.blfEntries.first?.label)
@@ -16,7 +16,7 @@ final class BLFTests: XCTestCase {
     func testURIBLFListWithLabelsAndDuplicates() throws {
         // %E6%AB%83%E5%8F%B0 = 櫃台
         let p = try ProvisioningPayload.parse(
-            "redez://provision?user=146&pass=x&domain=pbx&blf=196:%E6%AB%83%E5%8F%B0;198%20196")
+            "nuntius://provision?user=146&pass=x&domain=pbx&blf=196:%E6%AB%83%E5%8F%B0;198%20196")
         let e = p.makeAccount().blfEntries
         XCTAssertEqual(e.map(\.number), ["196", "198"])
         XCTAssertEqual(e[0].label, "櫃台")
@@ -47,7 +47,7 @@ final class BLFTests: XCTestCase {
 
     func testPickupFields() throws {
         let p = try ProvisioningPayload.parse(
-            "redez://provision?user=146&pass=x&domain=pbx&pickup=%2A%2A&gpickup=%2A8")
+            "nuntius://provision?user=146&pass=x&domain=pbx&pickup=%2A%2A&gpickup=%2A8")
         let ps = p.makeAccount().pickupSettings
         XCTAssertEqual(ps.directedPrefix, "**")
         XCTAssertEqual(ps.groupCode, "*8")
@@ -55,7 +55,7 @@ final class BLFTests: XCTestCase {
     }
 
     func testNoBLFWhenAbsent() throws {
-        let p = try ProvisioningPayload.parse("redez://provision?user=146&pass=x&domain=pbx")
+        let p = try ProvisioningPayload.parse("nuntius://provision?user=146&pass=x&domain=pbx")
         XCTAssertNil(p.blf)
         XCTAssertNil(p.makeAccount().blf)
         XCTAssertNil(p.makeAccount().pickup)

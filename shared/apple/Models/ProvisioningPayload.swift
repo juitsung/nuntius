@@ -3,8 +3,8 @@ import Foundation
 /// QR Code 註冊資料格式（v1）。支援兩種寫法：
 ///
 /// 1) URI：
-///    redez://provision?v=1&user=1001&pass=secret&domain=pbx.example.com&port=5060&transport=udp&name=王小明
-///    （改名前的 etxphone://provision?... 格式相同，仍可使用 / legacy etxphone:// links use the same format and still work）
+///    nuntius://provision?v=1&user=1001&pass=secret&domain=pbx.example.com&port=5060&transport=udp&name=王小明
+///    （舊的 redez:// 與 etxphone:// 連結格式相同，仍可使用 / legacy redez:// and etxphone:// links use the same format and still work）
 ///
 /// 2) JSON：
 ///    {"v":1,"user":"1001","pass":"secret","domain":"pbx.example.com","port":5060,"transport":"udp","name":"王小明"}
@@ -43,11 +43,11 @@ struct ProvisioningPayload: Codable, Equatable {
         }
     }
 
-    /// 佈建連結的 scheme：redez:// 為主；etxphone:// 是改名前的舊連結與已印出的 QR Code，必須繼續支援。
-    /// Provisioning link schemes: redez:// is primary; etxphone:// covers links and printed QR codes from before the rename.
-    static let scheme = "redez"
-    static let legacyScheme = "etxphone"
-    static let acceptedSchemes: Set<String> = [scheme, legacyScheme]
+    /// 佈建連結的 scheme：nuntius:// 為主；redez:// 與 etxphone:// 是舊連結與已印出的 QR Code，必須繼續支援。
+    /// Provisioning link schemes: nuntius:// is primary; redez:// and etxphone:// cover older links and printed QR codes and must keep working.
+    static let scheme = "nuntius"
+    static let legacySchemes: Set<String> = ["redez", "etxphone"]
+    static let acceptedSchemes: Set<String> = legacySchemes.union([scheme])
 
     static func parse(_ raw: String) throws -> ProvisioningPayload {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)

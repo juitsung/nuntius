@@ -148,7 +148,7 @@ final class RegistrationToggleTests: XCTestCase {
         XCTAssertEqual(phone.account?.username, "147")
         XCTAssertEqual(store.load()?.1, "pw2")
 
-        phone.apply(try! ProvisioningPayload.parse("redez://provision?user=148&pass=x&domain=pbx"))
+        phone.apply(try! ProvisioningPayload.parse("nuntius://provision?user=148&pass=x&domain=pbx"))
         XCTAssertFalse(phone.isRegistrationEnabled)
         XCTAssertEqual(engine.registerCount, 0)
         XCTAssertEqual(phone.registration, .disabled)

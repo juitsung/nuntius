@@ -14,7 +14,7 @@ import qrcode
 
 
 def payload(user, pw, domain, port=None, transport="udp", name=None, stun=None, blf=None, vm=None,
-            scheme="redez"):
+            scheme="nuntius"):
     q = {"v": 1, "user": user, "pass": pw, "domain": domain, "transport": transport}
     if port: q["port"] = port
     if name: q["name"] = name
@@ -40,11 +40,12 @@ def main():
     ap.add_argument("--blf", help="分機狀態（BLF）清單，例如 196,198 或 196:櫃台,198:倉庫")
     ap.add_argument("--vm", help="語音信箱號碼（預設 *97，PBX 撥號規則不同時才需要）")
     ap.add_argument("--stun", help="STUN 伺服器，例如 stun.l.google.com:19302（外網使用時才需要）")
-    # 尚未更新到支援 redez:// 的舊版 App 只認得 etxphone:// / App versions without redez:// support only read etxphone://
-    ap.add_argument("--legacy-scheme", action="store_true",
-                    help="產生舊格式 etxphone:// 連結（給改名前的舊版 App 使用）")
+    # 舊版 App 不認得 nuntius://，需改用舊 scheme；不指定名稱時為所有版本都支援的 etxphone
+    # Older app versions can't read nuntius:// and need a legacy scheme; without a name it is etxphone, which every version reads
+    ap.add_argument("--legacy-scheme", nargs="?", const="etxphone", choices=["redez", "etxphone"],
+                    help="產生舊格式連結（redez:// 或 etxphone://，預設 etxphone），給舊版 App 使用")
     a = ap.parse_args()
-    scheme = "etxphone" if a.legacy_scheme else "redez"
+    scheme = a.legacy_scheme or "nuntius"
     if a.csv:
         with open(a.csv, newline="", encoding="utf-8") as f:
             for r in csv.DictReader(f):

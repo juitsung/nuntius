@@ -57,9 +57,9 @@ targets:
         NSLocalNetworkUsageDescription: 連線到區域網路內的 PBX 電話主機（例如 pbx.example.com）。
         CFBundleURLTypes:
           - CFBundleURLName: com.redez.provision
-            # redez:// 為主；etxphone:// 保留給改名前的連結與已印出的 QR Code
-            # redez:// is primary; etxphone:// stays for older links and printed QR codes
-            CFBundleURLSchemes: [redez, etxphone]
+            # nuntius:// 為主；redez:// 與 etxphone:// 保留給舊連結與已印出的 QR Code
+            # nuntius:// is primary; redez:// and etxphone:// stay for older links and printed QR codes
+            CFBundleURLSchemes: [nuntius, redez, etxphone]
     # Team ID 放在不提交的 Config/Signing.local.xcconfig（範本：Signing.local.xcconfig.example）
     # The Team ID lives in the untracked Config/Signing.local.xcconfig (see the .example file)
     configFiles:

@@ -1,0 +1,30 @@
+.DS_Store
+.idea/
+xcuserdata/
+
+# ── 機密檔案：絕不可提交 / Secrets: never commit these ──
+# 簽章憑證與描述檔 / Signing certificates and provisioning profiles
+*.p12
+*.pfx
+*.p8
+*.cer
+*.pem
+*.key
+*.mobileprovision
+*.provisionprofile
+.env
+.env.*
+!.env.example
+# 本機簽章設定（範本見 ios/Config/Signing.local.xcconfig.example）
+# Local signing settings (template: ios/Config/Signing.local.xcconfig.example)
+*.local.xcconfig
+# 分機清單、QR Code（內含分機密碼）與封包 / Extension lists, QR codes (contain passwords), captures
+extensions.csv
+qr/
+*.pcap
+*.pcapng
+
+# ── 建置產出 / Build output ──
+build/
+*.ipa
+*.xcarchive/

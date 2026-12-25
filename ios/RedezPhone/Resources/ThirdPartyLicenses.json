@@ -1,0 +1,30 @@
+[
+  {
+    "name": "PJSIP (pjproject)",
+    "version": "2.17",
+    "license": "GPL-2.0-or-later",
+    "url": "https://github.com/pjsip/pjproject",
+    "notice": "Copyright (C) 2008-2026 Teluu Inc. (http://www.teluu.com)\nCopyright (C) 2003-2008 Benny Prijono <benny@prijono.org>\n\nThis program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation; either version 2 of the License, or (at your option) any later version.\n\nThis program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.\n\nNuntius builds PJSIP from the unmodified upstream source with its own build scripts and config_site.h settings."
+  },
+  {
+    "name": "GSM 06.10",
+    "version": "1.0.12",
+    "license": "TU-Berlin-2.0",
+    "url": "https://www.quut.com/gsm/",
+    "notice": "Copyright 1992, 1993, 1994 by Jutta Degener and Carsten Bormann,\nTechnische Universitaet Berlin\n\nAny use of this software is permitted provided that this notice is not\nremoved and that neither the authors nor the Technische Universitaet Berlin\nare deemed to have made any representations as to the suitability of this\nsoftware for any purpose nor are held responsible for any defects of\nthis software.  THERE IS ABSOLUTELY NO WARRANTY FOR THIS SOFTWARE.\n\nAs a matter of courtesy, the authors request to be informed about uses\nthis software has found, about bugs in this software, and about any\nimprovements that may be of general interest.\n\nBerlin, 28.11.1994\nJutta Degener\nCarsten Bormann\n\n                                 oOo\n\nSince the original terms of 15 years ago maybe do not make our\nintentions completely clear given today's refined usage of the legal\nterms, we append this additional permission:\n\n      Permission to use, copy, modify, and distribute this software\n      for any purpose with or without fee is hereby granted,\n      provided that this notice is not removed and that neither\n      the authors nor the Technische Universitaet Berlin are\n      deemed to have made any representations as to the suitability\n      of this software for any purpose nor are held responsible\n      for any defects of this software.  THERE IS ABSOLUTELY NO\n      WARRANTY FOR THIS SOFTWARE.\n\nBerkeley/Bremen, 05.04.2009\nJutta Degener\nCarsten Bormann"
+  },
+  {
+    "name": "libresample (resample)",
+    "version": "1.7",
+    "license": "LGPL-2.1",
+    "url": "https://ccrma.stanford.edu/~jos/resample/",
+    "notice": "Digital Audio Resampling Home Page: http://www-ccrma.stanford.edu/~jos/resample/\nWritten by Julius O. Smith III (CCRMA, Stanford University), translated to C by Christopher Lee Fraley; modified by the PJMEDIA authors.\n\nThe resample program is free software distributed in accordance with the Lesser GNU Public License (LGPL). There is NO warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\nThe full LGPL-2.1 text is in third_party/resample/COPYING of the pjproject source. As section 3 of the LGPL permits, this copy is distributed under the GNU GPL together with the rest of the app."
+  },
+  {
+    "name": "G.722 / MD5 / SHA-1 / CRC-32",
+    "version": "pjproject 2.17",
+    "license": "Public domain",
+    "url": "https://github.com/pjsip/pjproject",
+    "notice": "G.722: based on the implementation found in the Carnegie Mellon Speech Group Software depository. No copyright was claimed in the original source code. PJMEDIA's version is Copyright (C) Teluu Inc. and Benny Prijono, GPL-2.0-or-later.\n\nMD5: based on code written by Colin Plumb in 1993, public domain.\n\nSHA-1: by Steve Reid, modified by James H. Brown and Benny Prijono, public domain.\n\nCRC-32: partly taken from the Crypto++ library (Wei Dai), public domain."
+  }
+]

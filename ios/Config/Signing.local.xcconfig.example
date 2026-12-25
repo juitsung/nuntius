@@ -1,0 +1,4 @@
+// 複製成 Signing.local.xcconfig，再填入您自己的 Apple 開發者 Team ID（10 碼）與 bundle ID。
+// Copy to Signing.local.xcconfig and fill in your own Apple Developer Team ID (10 characters) and bundle ID.
+DEVELOPMENT_TEAM = YOURTEAMID
+APP_BUNDLE_ID = com.example.nuntius

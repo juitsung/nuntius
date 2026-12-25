@@ -1,0 +1,11 @@
+*.xcodeproj/
+xcuserdata/
+DerivedData/
+.build/
+.swiftpm/
+qr/
+.DS_Store
+# PJSIP：由 scripts/build-pjsip.sh 下載與產生
+Vendor/src/
+Vendor/build/
+Vendor/pjsip.xcframework/

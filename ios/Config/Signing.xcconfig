@@ -1,0 +1,11 @@
+// 簽章設定。Team ID 不寫進版本庫，改放在不提交的 Signing.local.xcconfig。
+// Signing settings. The Team ID lives in the untracked Signing.local.xcconfig.
+//
+// 第一次使用 First time:  cp ios/Config/Signing.local.xcconfig.example ios/Config/Signing.local.xcconfig
+
+// 範例 bundle ID。安裝到實機前，請在 Signing.local.xcconfig 改成您自己的。
+// Sample bundle ID. Override it in Signing.local.xcconfig before installing on a device.
+APP_BUNDLE_ID = com.example.nuntius
+
+// 必須放在最後，本機設定才能覆寫上面的預設值 / Must stay last so local values override the defaults above
+#include? "Signing.local.xcconfig"

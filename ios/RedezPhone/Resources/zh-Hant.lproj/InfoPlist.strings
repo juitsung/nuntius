@@ -1,0 +1,5 @@
+/* 繁體中文權限說明 / Traditional Chinese permission prompts */
+"NSMicrophoneUsageDescription" = "通話時需要使用麥克風。";
+"NSCameraUsageDescription" = "掃描 QR Code 以自動設定分機帳號。";
+"NSContactsUsageDescription" = "來電與通話紀錄顯示聯絡人名稱（可在「更多 → iPhone 原生整合」關閉）。";
+"NSLocalNetworkUsageDescription" = "連線到區域網路內的 PBX 電話主機（例如 pbx.example.com）。";

@@ -1,25 +1,23 @@
-# 第三方元件聲明 / Third-Party Notices
+# Third-Party Notices
 
-Nuntius — Copyright (C) 2026 洪易科技股份有限公司
+Nuntius — Copyright (C) 2026 Hong Yi Technology Co., Ltd. (洪易科技股份有限公司)
 
-Nuntius 本身以 GPL-2.0-or-later 授權（見 [LICENSE](LICENSE)）。以下是 App 內含的第三方元件，全部來自 PJSIP 2.17 原始碼。
 Nuntius itself is licensed under GPL-2.0-or-later (see [LICENSE](LICENSE)). The third-party components in the app are listed below; all come from the PJSIP 2.17 source.
 
-| 元件 Component | 版本 Version | 授權 License |
+| Component | Version | License |
 |---|---|---|
 | PJSIP (pjproject) | 2.17 | GPL-2.0-or-later |
 | GSM 06.10 | 1.0.12 | TU-Berlin-2.0 |
 | libresample | 1.7 | LGPL-2.1 |
-| G.722、MD5、SHA-1、CRC-32（pjproject 內含 bundled） | 2.17 | Public domain |
+| G.722, MD5, SHA-1, CRC-32 (bundled with pjproject) | 2.17 | Public domain |
 
-建置腳本已停用、不在 App 內 / Disabled by the build script and not shipped：SRTP、OpenSSL、WebRTC AEC、Speex、Opus、iLBC、G.722.1、SILK、bcg729、Lyra、OpenH264、libyuv、FFmpeg、VPX、SDL、opencore-amr。
+Disabled by the build script and not shipped: SRTP, OpenSSL, WebRTC AEC, Speex, Opus, iLBC, G.722.1, SILK, bcg729, Lyra, OpenH264, libyuv, FFmpeg, VPX, SDL, opencore-amr.
 
-系統框架、系統字型與圖示（例如 Apple SF Symbols）由作業系統提供，未隨專案散布。
-System frameworks, fonts and icons (e.g. Apple SF Symbols) come with the operating system and are not distributed with this project.
+System frameworks, fonts, and icons (e.g., Apple SF Symbols) come with the operating system and are not distributed with this project.
 
 ---
 
-## 著作權聲明全文 / Full notices
+## Full notices
 
 ### PJSIP (pjproject)
 

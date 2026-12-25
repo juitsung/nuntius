@@ -1,48 +1,48 @@
-# 舊版 Asterisk（chan_sip）對接說明
+# Connecting to older Asterisk (chan_sip)
 
-App 已預設成適合舊版 Asterisk 的設定：只用 G.711 (ulaw/alaw)、G.722、GSM 編碼，
-並關閉 ICE、STUN、AVPF。PBX 那邊請確認下列項目。
+The app's defaults already work with older versions of Asterisk: it uses only the G.711 (ulaw/alaw), G.722, and GSM codecs,
+with ICE, STUN, and AVPF off. On the PBX side, check the following.
 
-## 1. 先確認版本與 SIP 通道
+## 1. Check the version and SIP channel driver
 
-在 PBX 主機上執行：
+Run these on the PBX server:
 
 ```bash
 asterisk -rx "core show version"
 asterisk -rx "module show like chan_sip"
 asterisk -rx "module show like pjsip"
-asterisk -rx "sip show peers"        # chan_sip 時用
+asterisk -rx "sip show peers"        # For chan_sip
 ```
 
-## 2. sip.conf 測試分機範例（chan_sip）
+## 2. Sample test extension in sip.conf (chan_sip)
 
 ```ini
 [general]
 udpbindaddr=0.0.0.0:5060
 srvlookup=no
-; 訊息（SIP MESSAGE）需要 Asterisk 10 以上
+; Messaging (SIP MESSAGE) requires Asterisk 10 or later
 accept_outofcall_message=yes
 outofcall_message_context=messages
 
 [1001]
 type=friend
 host=dynamic
-secret=分機密碼
-context=from-internal      ; 依您 PBX 實際的撥號 context
+secret=EXTENSION_PASSWORD
+context=from-internal      ; Use your PBX's actual dialing context
 disallow=all
 allow=ulaw
 allow=alaw
 allow=g722
 allow=gsm
-nat=force_rport,comedia    ; 很舊的版本寫 nat=yes
+nat=force_rport,comedia    ; On very old versions, use nat=yes
 qualify=yes
-directmedia=no             ; 很舊的版本寫 canreinvite=no
+directmedia=no             ; On very old versions, use canreinvite=no
 dtmfmode=rfc2833
 ```
 
-修改後：`asterisk -rx "sip reload"`。
+After making changes, run `asterisk -rx "sip reload"`.
 
-## 3. 訊息轉送 dialplan（extensions.conf，Asterisk 10+）
+## 3. Dialplan for relaying messages (extensions.conf, Asterisk 10+)
 
 ```ini
 [messages]
@@ -51,160 +51,160 @@ exten => _X.,1,Set(TO=${CUT(MESSAGE(to),@,1)})
  same => n,Hangup()
 ```
 
-Asterisk 1.8 以前沒有 out-of-call MESSAGE，訊息功能將無法使用（通話不受影響）。
+Asterisk 1.8 and earlier don't support out-of-call MESSAGE, so messaging won't work (calls aren't affected).
 
-## 4. 常見問題
+## 4. Troubleshooting
 
-| 症狀 | 可能原因 |
+| Symptom | Possible cause |
 |---|---|
-| 一直「註冊中」 | iPhone 沒允許「區域網路」權限；手機不在同一網段（Wi‑Fi 訪客網路、VPN）；VM 網路用了 NAT 而非橋接；防火牆擋 UDP 5060 |
-| 401/403 註冊失敗 | 帳號密碼錯，或分機有設 `permit/deny` 限制 IP |
-| 撥出 488 Not Acceptable | codec 對不上：分機需 `allow=ulaw` 或 `alaw` |
-| 接通但單向無聲 | RTP 埠（預設 10000–20000/UDP）被擋，或缺 `nat=force_rport,comedia` / `directmedia=no` |
-| 通話約 30 秒斷線 | ACK 收不到，多半也是 NAT 設定問題 |
+| Stuck on "Registering…" | Local Network access isn't allowed on the iPhone; the phone is on a different subnet (guest Wi‑Fi, VPN); the VM's network is set to NAT instead of Bridged; a firewall is blocking UDP 5060 |
+| Registration fails with 401/403 | Wrong username or password, or the extension has `permit/deny` IP restrictions |
+| Outgoing calls fail with 488 Not Acceptable | Codec mismatch: the extension needs `allow=ulaw` or `alaw` |
+| Call connects but there's one-way audio | The RTP ports (10000–20000/UDP by default) are blocked, or `nat=force_rport,comedia` / `directmedia=no` is missing |
+| Calls drop after about 30 seconds | The ACK isn't getting through, which is usually also a NAT configuration issue |
 
-除錯：`asterisk -rvvv` 後執行 `sip set debug on`，再從手機註冊或撥號，查看輸出。
+To debug, run `asterisk -rvvv`, then `sip set debug on`. Register or place a call from the phone and check the output.
 
-## 5. 分機狀態（BLF）與代接
+## 5. Extension status (BLF) and call pickup
 
-App 的「分機狀態」分頁會對每個監看的分機送出 `SUBSCRIBE`（`Event: dialog`，RFC 4235），
-PBX 依 dialplan 的 **hint** 回 `NOTIFY`（`application/dialog-info+xml`）。燈號對應：
+The app's Extensions tab sends a `SUBSCRIBE` (`Event: dialog`, RFC 4235) for each monitored extension.
+The PBX replies with a `NOTIFY` (`application/dialog-info+xml`) based on the **hint** in the dialplan. The lights work like this:
 
-| PBX 回報 | 燈號 |
+| PBX reports | Light |
 |---|---|
-| `<state>terminated</state>` 或沒有 `<dialog>` | 🟢 閒置 |
-| `<state>early</state>`（`direction="recipient"`） | 🔴 紅燈閃爍：響鈴（可代接） |
-| `<state>confirmed</state>`（含保留中） | 🔴 通話中 |
-| 訂閱失敗（404、489 等）或尚未註冊 | ⚪ 灰燈：離線／未知（卡片上會顯示原因碼） |
+| `<state>terminated</state>` or no `<dialog>` | 🟢 Idle |
+| `<state>early</state>` (`direction="recipient"`) | 🔴 Flashing red: ringing (can be picked up) |
+| `<state>confirmed</state>` (including on hold) | 🔴 Busy |
+| Subscription failed (404, 489, etc.) or not registered yet | ⚪ Gray: offline/unknown (the card shows the reason code) |
 
-註：chan_sip 的 dialog-info 對「分機未註冊（UNAVAILABLE）」多半也回 `terminated`，所以未上線的分機可能顯示成閒置。
+Note: for an unregistered extension (UNAVAILABLE), chan_sip's dialog-info usually also reports `terminated`, so an extension that's offline may show as idle.
 
 ### 5.1 sip.conf
 
 ```ini
 [general]
-allowsubscribe=yes          ; 允許 SUBSCRIBE（預設就是 yes；設成 no 會回 489 Bad Event）
-subscribecontext=blf-hints  ; 訂閱時到哪個 context 找 hint（也可寫在各分機）
-notifyringing=yes           ; 響鈴時也送 NOTIFY（沒開的話響鈴會顯示成閒置）
-notifyhold=yes              ; 保留時送 NOTIFY
-callcounter=yes             ; 追蹤通話數，才能回報「通話中」（舊版用 call-limit=10 / limitonpeers=yes）
+allowsubscribe=yes          ; Allow SUBSCRIBE (yes is the default; no returns 489 Bad Event)
+subscribecontext=blf-hints  ; Context to search for hints when subscribing (can also be set per extension)
+notifyringing=yes           ; Also send NOTIFY when ringing (otherwise ringing shows as idle)
+notifyhold=yes              ; Send NOTIFY when on hold
+callcounter=yes             ; Track call counts so "busy" can be reported (on older versions, use call-limit=10 / limitonpeers=yes)
 
 [146]
 type=friend
-; …原本的設定…
-subscribecontext=blf-hints  ; 若 [general] 沒設，可逐一設定
-callcounter=yes             ; 或 call-limit=10
-pickupgroup=1               ; 群組代接（*8）用；同組才能互相代接
+; ...existing settings...
+subscribecontext=blf-hints  ; Set per extension if it's not in [general]
+callcounter=yes             ; Or call-limit=10
+pickupgroup=1               ; For group pickup (*8); extensions must be in the same group to pick up each other's calls
 callgroup=1
 ```
 
-### 5.2 extensions.conf：hint 與代接
+### 5.2 extensions.conf: hints and call pickup
 
 ```ini
 [blf-hints]
 exten => 146,hint,SIP/146
 exten => 196,hint,SIP/196
 exten => 198,hint,SIP/198
-; 一次加一整段（Asterisk 1.8+ 支援 pattern hint 的版本才可用；不確定就逐一寫）
+; Add a whole range at once (only on Asterisk 1.8+ versions that support pattern hints; if you're not sure, list them one by one)
 ; exten => _1XX,hint,SIP/${EXTEN}
 
-[from-internal]                         ; 分機撥號用的 context
-include => blf-hints                    ; 若 subscribecontext 就是 from-internal，hint 直接寫在這裡也可以
-; 指定代接：App 預設撥「** + 分機號」，例如 **196
+[from-internal]                         ; Context the extensions dial from
+include => blf-hints                    ; If subscribecontext is from-internal, you can put the hints directly here
+; Directed pickup: by default the app dials "** + extension number", e.g., **196
 exten => _**X.,1,Pickup(${EXTEN:2}@from-internal)
  same => n,Hangup()
 ```
 
-群組代接代碼在 `features.conf`：
+The group pickup code is in `features.conf`:
 
 ```ini
 [general]
-pickupexten = *8            ; Asterisk 12+ 寫在 [general]；舊版也在這裡
+pickupexten = *8            ; Goes in [general] on Asterisk 12+; same place on older versions
 ```
 
-App 的代接代碼可在「更多 → 代接設定」修改（指定代接前綴、群組代接代碼），或用 QR Code 的 `pickup=`、`gpickup=` 佈建。
-若 PBX 用 FreePBX，指定代接預設是 `**` + 分機號，群組代接 `*8`，與 App 預設相同。
+You can change the app's pickup codes in "More → Pickup Settings" (directed pickup prefix and group pickup code), or provision them with `pickup=` and `gpickup=` in the QR code.
+If your PBX runs FreePBX, the defaults are `**` + extension number for directed pickup and `*8` for group pickup, which match the app's defaults.
 
-修改後：
+After making changes:
 
 ```bash
 asterisk -rx "sip reload"
 asterisk -rx "dialplan reload"
 ```
 
-### 5.3 驗證
+### 5.3 Verify
 
 ```bash
-asterisk -rx "core show hints"         # 應列出 196@blf-hints: SIP/196  State:Idle  Watchers 1
-asterisk -rx "sip show subscriptions"  # 應看到 App 分機（例如 146）訂閱 196、198，Type 為 dialog-info+xml
-asterisk -rx "sip show inuse"          # callcounter／call-limit 是否生效
+asterisk -rx "core show hints"         # Should list 196@blf-hints: SIP/196  State:Idle  Watchers 1
+asterisk -rx "sip show subscriptions"  # Should show the app's extension (e.g., 146) subscribed to 196 and 198, with Type dialog-info+xml
+asterisk -rx "sip show inuse"          # Shows whether callcounter/call-limit is working
 ```
 
-`Watchers` 為 0 或 `sip show subscriptions` 沒有資料：App 尚未訂閱成功，到「更多 → 診斷記錄」找 `BLF … 訂閱終止` 的原因碼：
+If `Watchers` is 0 or `sip show subscriptions` is empty, the app hasn't subscribed successfully. Go to "More → Diagnostics Log" and find the reason code in the `BLF` entry for the terminated subscription (log entries are in Chinese):
 
-| 原因 | 處理 |
+| Reason | What to do |
 |---|---|
-| 404 Not Found | `subscribecontext` 內找不到該分機的 hint |
-| 489 Bad Event | `allowsubscribe=no`，或 PBX 不支援 dialog 事件 |
-| 401/403 | 驗證失敗，或分機的 `permit/deny` 擋住 |
-| 一直灰燈、沒有原因 | PBX 沒有回應 SUBSCRIBE：用 `sip set debug peer 146` 看是否收到 |
-| 響鈴時燈號仍是綠的 | 沒開 `notifyringing=yes` |
-| 通話中燈號仍是綠的 | 沒開 `callcounter=yes`（或 `call-limit`） |
-| 燈號偶爾停在舊狀態 | 開啟「更多 → 分機狀態（BLF）→ 自動更新」（預設 60 秒）：App 會定期在原訂閱內重送 SUBSCRIBE（`Expires: 300`），PBX 回 NOTIFY 帶目前狀態；PBX 重開機遺失的訂閱也會自動重建。`subminexpiry` 不可大於 300 |
+| 404 Not Found | There's no hint for that extension in `subscribecontext` |
+| 489 Bad Event | `allowsubscribe=no`, or the PBX doesn't support dialog events |
+| 401/403 | Authentication failed, or the extension's `permit/deny` is blocking it |
+| Light stays gray with no reason | The PBX isn't responding to SUBSCRIBE: use `sip set debug peer 146` to see whether it's arriving |
+| Light stays green while ringing | `notifyringing=yes` isn't set |
+| Light stays green during a call | `callcounter=yes` (or `call-limit`) isn't set |
+| Light sometimes gets stuck on an old status | Turn on "More → Extension Status (BLF) → Auto-refresh" (60 seconds by default). The app periodically resends SUBSCRIBE within the existing subscription (`Expires: 300`), and the PBX replies with a NOTIFY containing the current state. Subscriptions lost when the PBX restarts are also rebuilt automatically. `subminexpiry` can't be greater than 300 |
 
 
-## 6. 語音信箱（VoiceMail／MWI）
+## 6. Voicemail (MWI)
 
-App 註冊成功後會送出 `SUBSCRIBE`（`Event: message-summary`）查詢留言數，也接受 PBX 主動送來的 `NOTIFY`。
-撥號畫面右上角的信箱按鈕會顯示新留言數，點一下撥打信箱號碼（預設 `*97`，可在「更多 → 語音信箱」修改）。
+After registering, the app sends a `SUBSCRIBE` (`Event: message-summary`) to check the message count. It also accepts unsolicited `NOTIFY` messages from the PBX.
+The voicemail button in the upper-right corner of the Keypad tab shows the number of new messages. Tap it to call the voicemail number (`*97` by default; change it in "More → Voicemail").
 
 ### 6.1 sip.conf
 
 ```ini
 [146]
-; ...原本的分機設定...
-mailbox=146@default        ; 對應 voicemail.conf 的信箱；沒有這行，PBX 不會回報留言數
-subscribecontext=blf-hints ; 與 BLF 共用即可
+; ...existing extension settings...
+mailbox=146@default        ; Matches the mailbox in voicemail.conf; without this line, the PBX won't report message counts
+subscribecontext=blf-hints ; Can be shared with BLF
 ```
 
-`[general]` 需保留 `allowsubscribe=yes`（預設）。改完 `asterisk -rx "sip reload"`。
+Keep `allowsubscribe=yes` (the default) in `[general]`. After making changes, run `asterisk -rx "sip reload"`.
 
-### 6.2 voicemail.conf 與 dialplan
+### 6.2 voicemail.conf and dialplan
 
 ```ini
 ; voicemail.conf
 [default]
-146 => 1234,分機146
+146 => 1234,Extension 146
 ```
 
 ```ini
-; extensions.conf（分機所在的 context）
+; extensions.conf (the context the extension is in)
 exten => *97,1,Answer()
  same => n,VoiceMailMain(${CALLERID(num)}@default)
  same => n,Hangup()
 
-; 分機沒接時轉語音信箱（原本的撥號規則內）
+; Send unanswered calls to voicemail (in your existing dialing rules)
 exten => 146,1,Dial(SIP/146,20)
  same => n,VoiceMail(146@default,u)
  same => n,Hangup()
 ```
 
-### 6.3 驗證
+### 6.3 Verify
 
 ```bash
-asterisk -rx "voicemail show users"      # 146 的 NewMsg 數量
+asterisk -rx "voicemail show users"      # NewMsg count for 146
 asterisk -rx "sip show peer 146" | grep -i mailbox
-asterisk -rx "sip show subscriptions"    # 應看到 146 的 Type 為 mwi（或 message-summary）
-asterisk -rx "sip notify clear-mwi 146"  # 測試：PBX 主動送一次 NOTIFY（需 sip_notify.conf 有 clear-mwi）
+asterisk -rx "sip show subscriptions"    # Should show 146 with Type mwi (or message-summary)
+asterisk -rx "sip notify clear-mwi 146"  # Test: makes the PBX send one NOTIFY (requires clear-mwi in sip_notify.conf)
 ```
 
-App 畫面「更多 → 語音信箱」若顯示「無法取得留言狀態」，看原因：
+If "More → Voicemail" in the app shows "Can't get message status", check the reason:
 
-| 原因 | 處理 |
+| Reason | What to do |
 |---|---|
-| Not Found（404） | 分機沒有設定 `mailbox=`，或信箱不存在 |
-| Bad Event（489） | `allowsubscribe=no`，或 PBX 不支援 message-summary |
-| Forbidden（403） | 分機的 `permit/deny` 或驗證擋住 |
-| 一直「查詢中」 | PBX 沒有回應：`sip set debug peer 146` 看是否收到 SUBSCRIBE |
+| Not Found (404) | The extension has no `mailbox=` setting, or the mailbox doesn't exist |
+| Bad Event (489) | `allowsubscribe=no`, or the PBX doesn't support message-summary |
+| Forbidden (403) | The extension's `permit/deny` or authentication is blocking it |
+| Stuck on "Checking…" | The PBX isn't responding: use `sip set debug peer 146` to see whether SUBSCRIBE is arriving |
 
-即使訂閱被拒絕，仍可直接撥打信箱號碼收聽留言。
+Even if the subscription is rejected, you can still call the voicemail number to listen to messages.

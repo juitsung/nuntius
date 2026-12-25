@@ -1,107 +1,107 @@
-# Nuntius — iPhone SIP 網路電話
+# Nuntius — SIP softphone for iPhone
 
-支援 iPhone 11 以上（iOS 17+）的 SIP 軟體電話，掃描 QR Code 即可註冊到 PBX。
-模型、SIP 引擎與共用畫面在 [`shared/apple`](../shared/README.md)。
+A SIP softphone for iPhone 11 and later (iOS 17+). Scan a QR code to register with your PBX.
+The models, SIP engine, and shared screens are in [`shared/apple`](../shared/README.md).
 
-## 目前功能
+## Current features
 
-| 功能 | 狀態 |
+| Feature | Status |
 |---|---|
-| QR Code 掃描註冊（唯一的帳號設定方式） | ✅ |
-| SIP 註冊（UDP/TCP）、狀態燈號、重新註冊 | ✅（PJSIP） |
-| 註冊開關（暫停／恢復註冊此分機，帳號保留） | ✅「更多 → 帳號 → 註冊此分機」或點撥號頁的註冊燈號；停用時不撥號、不背景待機、不提醒重新開啟 |
-| TLS / SRTP 加密 | ⏳ 需以 OpenSSL 重新建置 PJSIP |
-| 撥號盤、撥出/接聽/掛斷、靜音、擴音、保留、DTMF | ✅ |
-| CallKit 原生來電介面、通話紀錄 | ✅ 來電顯示聯絡人／BLF 名稱、原生與 App 內靜音／保留／擴音同步、出現在電話 App「最近通話」可回撥 |
-| iPhone 原生整合開關（更多 → iPhone 原生整合） | ✅ 原生通話畫面（關閉時改用 App 內畫面＋通知）、通話記錄、聯絡人名稱 |
-| 撥號頁從聯絡人選號碼、通話紀錄顯示聯絡人名稱 | ✅ |
-| 密碼存 Keychain | ✅ |
-| 文字訊息（SIP MESSAGE） | ✅「更多 → 擴充功能 → 訊息」 |
-| 分機狀態（BLF）：燈號顯示其他分機閒置／響鈴／通話中、一鍵撥號、指定代接／群組代接 | ✅ SIP dialog 事件訂閱（RFC 4235）；定期自動更新（關閉／15 秒／30 秒／60 秒（預設）／5 分鐘，「更多 → 分機狀態」設定）、下拉或按鈕立即更新、顯示「最後更新」時間；PBX 需開訂閱與 hint，見 [shared/docs/REDEZ_LEGACY.md](../shared/docs/REDEZ_LEGACY.md#5-分機狀態blf與代接) |
-| 背景待機接聽來電 | ✅ 以背景無聲音訊維持註冊（免費 Apple ID 可用，「更多」頁可關閉） |
-| 背景來電推播（PushKit / Local Push Connectivity） | ⏳ 需付費開發者帳號 |
+| Register by scanning a QR code (the only way to set up an account) | ✅ |
+| SIP registration (UDP/TCP), status light, re-register | ✅ (PJSIP) |
+| Registration switch (pause or resume registration for this extension; the account is kept) | ✅ "More → Account → Register this extension", or tap the registration light on the Keypad tab. When off, the app doesn't place calls, stay available in the background, or remind you to reopen it |
+| TLS / SRTP encryption | ⏳ Requires rebuilding PJSIP with OpenSSL |
+| Dial pad, place/answer/hang up, mute, speaker, hold, DTMF | ✅ |
+| Native CallKit incoming call screen, call history | ✅ Shows the contact or BLF name for incoming calls; keeps mute, hold, and speaker in sync between the native and in-app screens; calls appear in Recents in the Phone app, where you can call back |
+| iPhone integration switches (More → iPhone Integration) | ✅ Native call screen (when off, uses the in-app screen plus notifications), call history, contact names |
+| Pick a number from Contacts on the Keypad tab; show contact names in call history | ✅ |
+| Password stored in Keychain | ✅ |
+| Text messages (SIP MESSAGE) | ✅ "More → Extensions → Messages" |
+| Extension status (BLF): lights show whether other extensions are idle, ringing, or busy; one-tap calling; directed and group pickup | ✅ SIP dialog event subscriptions (RFC 4235). Refreshes automatically (Off / 15 sec / 30 sec / 60 sec (default) / 5 min; set it in "More → Extension Status (BLF)"). Pull down or tap the button to refresh now. Shows the "Last updated" time. The PBX must have subscriptions and hints enabled; see [shared/docs/REDEZ_LEGACY.md](../shared/docs/REDEZ_LEGACY.md#5-extension-status-blf-and-call-pickup) |
+| Answer incoming calls in the background | ✅ Stays registered by playing silent audio in the background (works with a free Apple ID; you can turn it off in the More tab) |
+| Push notifications for incoming calls in the background (PushKit / Local Push Connectivity) | ⏳ Requires a paid developer account |
 
-## 介面語言
+## App language
 
-支援繁體中文、简体中文與英文（`shared/apple/Services/L10n.swift`）：
+The app supports Traditional Chinese, Simplified Chinese, and English (`shared/apple/Services/L10n.swift`):
 
-- 「更多 → 語言 → 介面語言」或歡迎畫面下方的 🌐 可切換，立即生效。「跟隨系統」依 iPhone 的系統偏好語言，中文以外一律顯示英文。
-- 程式中的介面文字一律寫成 `tr("中文", "English")`；`RedezPjsua.m` 的錯誤訊息用 `RedezTr(@"中文", @"English")`。简体中文由繁體原文自動轉換（`SimplifiedChinese.swift`）。診斷記錄維持中文。單元測試固定以繁體中文執行。
-- 系統權限說明在 `Resources/*.lproj/InfoPlist.strings`。
+- Switch languages in "More → Language → App language" or with the 🌐 button at the bottom of the welcome screen. The change takes effect right away. "System default" follows the iPhone's preferred language; any language other than Chinese falls back to English.
+- In code, always write UI text as `tr("<Traditional Chinese>", "<English>")`. For error messages in `RedezPjsua.m`, use `RedezTr(@"<Traditional Chinese>", @"<English>")`. Simplified Chinese is converted automatically from the Traditional Chinese text (`SimplifiedChinese.swift`). The diagnostics log stays in Chinese. Unit tests always run in Traditional Chinese.
+- System permission descriptions are in `Resources/*.lproj/InfoPlist.strings`.
 
-## 在 Mac 上建置
+## Building on a Mac
 
-需求：Mac + Xcode 15 以上、iPhone 11 以上實機（模擬器無法測真正通話音訊）、Apple ID（免費帳號可裝到自己手機，7 天有效）。
+You'll need a Mac with Xcode 15 or later, a physical iPhone 11 or later (the simulator can't test real call audio), and an Apple ID (with a free account you can install the app on your own phone; it's valid for 7 days).
 
 ```bash
 brew install xcodegen
 cd ios
 cp Config/Signing.local.xcconfig.example Config/Signing.local.xcconfig
-./scripts/build-pjsip.sh   # 第一次（或升級 PJSIP 時）：下載並編譯 PJSIP，產生 Vendor/pjsip.xcframework
-xcodegen generate          # 依 project.yml 產生 Nuntius.xcodeproj
+./scripts/build-pjsip.sh   # First time (or when upgrading PJSIP): downloads and builds PJSIP, creates Vendor/pjsip.xcframework
+xcodegen generate          # Generates Nuntius.xcodeproj from project.yml
 open Nuntius.xcodeproj
 ```
 
-1. `build-pjsip.sh` 會下載固定版本的 pjproject（預設 2.17，可用 `PJ_VERSION=… ./scripts/build-pjsip.sh` 更換），
-   分別編譯實機 arm64 與模擬器 arm64/x86_64，合併後輸出 `Vendor/pjsip.xcframework`（約需 10–20 分鐘）。
-   `Vendor/` 下的原始碼與產出不進 git，換電腦或清除後重跑即可。
-2. 簽章：在 `Config/Signing.local.xcconfig` 填入您的 Team ID 與 bundle ID（此檔不提交）。
-3. 接上 iPhone，選擇裝置後按 ▶︎ 執行。
-4. iPhone 首次執行會詢問「區域網路」「麥克風」「相機」權限，都要允許，否則無法連到區網內的 PBX。
+1. `build-pjsip.sh` downloads a pinned version of pjproject (2.17 by default; to use another, run `PJ_VERSION=… ./scripts/build-pjsip.sh`).
+   It builds for device (arm64) and simulator (arm64/x86_64), then combines them into `Vendor/pjsip.xcframework`. This takes about 10–20 minutes.
+   The source and build output under `Vendor/` are not checked in to git. If you switch computers or delete them, just run the script again.
+2. Signing: enter your Team ID and bundle ID in `Config/Signing.local.xcconfig` (this file is not committed).
+3. Connect your iPhone, select it as the destination, and press ▶︎ to run.
+4. The first time you run the app, the iPhone asks for Local Network, Microphone, and Camera access. Allow all of them; otherwise, the app can't connect to a PBX on your local network.
 
-## 產生註冊 QR Code
+## Generating a registration QR code
 
 ```bash
 pip3 install "qrcode[pil]"
-python3 ../shared/tools/make_qr.py --user 1001 --pass 分機密碼 --domain pbx.example.com --name 測試分機
+python3 ../shared/tools/make_qr.py --user 1001 --pass EXTENSION_PASSWORD --domain pbx.example.com --name Lobby
 ```
 
-QR 內容格式：
+QR code format:
 
 ```
-nuntius://provision?v=1&user=1001&pass=分機密碼&domain=pbx.example.com&port=5060&transport=udp&name=測試分機
+nuntius://provision?v=1&user=1001&pass=EXTENSION_PASSWORD&domain=pbx.example.com&port=5060&transport=udp&name=Lobby
 ```
 
-也接受 JSON：`{"v":1,"user":"1001","pass":"…","domain":"pbx.example.com"}`。
+JSON also works: `{"v":1,"user":"1001","pass":"…","domain":"pbx.example.com"}`.
 
-分機狀態（BLF）清單可一起佈建（選填）：URI 寫 `&blf=196,198`（或 `blf=196:櫃台,198:倉庫`），
-JSON 寫 `"blf":["196","198"]`、`"blf":[196,198]` 或 `"blf":[{"number":"196","label":"櫃台"}]`；
-代接代碼可帶 `pickup=**`（指定代接前綴）與 `gpickup=*8`（群組代接）。`make_qr.py` 對應 `--blf 196,198`。
-語音信箱號碼可帶 `vm=*97`（預設 `*97`；`make_qr.py --vm 8500`），沒帶時保留手機上原本的設定。
-QR Code 沒帶 `blf` 時，重新掃描不會清掉手機上已設定的 BLF 清單。
-用 iPhone 內建相機掃 `nuntius://` 連結也會直接開啟 App 並套用。舊的 `redez://`、`etxphone://` 連結與已印出的 QR Code 格式相同，仍可使用；
-要給舊版 App 掃描時，`make_qr.py` 加 `--legacy-scheme redez` 或 `--legacy-scheme etxphone`。
+You can also provision the extension status (BLF) list (optional). In a URI, use `&blf=196,198` (or `blf=196:Reception,198:Warehouse`).
+In JSON, use `"blf":["196","198"]`, `"blf":[196,198]`, or `"blf":[{"number":"196","label":"Reception"}]`.
+For pickup codes, add `pickup=**` (directed pickup prefix) and `gpickup=*8` (group pickup). The matching `make_qr.py` option for the BLF list is `--blf 196,198`.
+To set the voicemail number, add `vm=*97` (default `*97`; `make_qr.py --vm 8500`). If it's left out, the phone keeps its current setting.
+If the QR code has no `blf` field, scanning it again won't clear the BLF list already on the phone.
+Scanning a `nuntius://` link with the iPhone's built-in Camera app also opens the app and applies the settings. Older `redez://` and `etxphone://` links and QR codes you've already printed use the same format and still work.
+To make a QR code for an older version of the app, add `--legacy-scheme redez` or `--legacy-scheme etxphone` to `make_qr.py`.
 
-## 測試 PBX 的注意事項
+## Tips for testing with a PBX
 
-- iPhone 與 PBX 虛擬機必須在同一網段可互通（VM 網路請設「橋接 Bridged」，不要用 NAT）。
-- 先用 UDP 5060 測；若 PBX 有防火牆/fail2ban，請放行 iPhone 的 IP 與 RTP 埠範圍（Asterisk 預設 10000–20000）。
-- App 只開 `ulaw (PCMU)`、`alaw (PCMA)`、`g722`、`gsm`（依此優先順序），PBX 分機至少要允許其中一種。
-- 訊息功能：Asterisk/FreePBX 需在 PJSIP 端點設定 `message_context`（舊版 chan_sip 用 `accept_outofcall_message=yes` 與 `outofcall_message_context`）。
+- The iPhone and the PBX virtual machine must be on the same subnet and able to reach each other (set the VM's network to Bridged, not NAT).
+- Start with UDP 5060. If the PBX uses a firewall or fail2ban, allow the iPhone's IP address and the RTP port range (10000–20000 by default in Asterisk).
+- The app only enables `ulaw (PCMU)`, `alaw (PCMA)`, `g722`, and `gsm`, in that order of preference. The PBX extension must allow at least one of them.
+- Messaging: in Asterisk/FreePBX, set `message_context` on the PJSIP endpoint (for older chan_sip, use `accept_outofcall_message=yes` and `outofcall_message_context`).
 
 ### NAT / STUN
 
-- 「更多 → 帳號 → NAT 穿透」：STUN 開關與伺服器、ICE、自動修正 NAT 位址（rport）、keep-alive 間隔。
-- **手機與 PBX 在同一區網時請關閉 STUN**（預設關閉），否則 PBX 會回不到手機。
-- 從外網連回 PBX 時開啟 STUN，並在 PBX 端設定 `nat=force_rport,comedia`、`externip`/`localnet`，且路由器需轉送 SIP 5060 與 RTP 埠。
-- QR Code 可帶 `stun=主機:埠號`（例如 `stun=stun.l.google.com:19302`）與 `ice=1`；`make_qr.py` 加 `--stun` 參數。
+- "More → Account → NAT Traversal" has the STUN switch and server, ICE, automatic NAT address correction (rport), and the keep-alive interval.
+- **Turn STUN off when the phone and the PBX are on the same local network** (it's off by default). Otherwise, the PBX can't reach the phone.
+- When connecting to the PBX from outside the network, turn STUN on and set `nat=force_rport,comedia` and `externip`/`localnet` on the PBX. The router must also forward SIP port 5060 and the RTP ports.
+- A QR code can include `stun=host:port` (e.g., `stun=stun.l.google.com:19302`) and `ice=1`. With `make_qr.py`, use the `--stun` option.
 
-## 專案結構
+## Project structure
 
 ```
 Nuntius/
-  App/        NuntiusApp（進入點）、PhoneController（中央狀態）
-  Calls/      CallKitManager、AppCallAudio、BackgroundKeepAlive
-  Services/   診斷記錄、简体中文轉換、關閉提醒
-  UI/         撥號、更多、QR 掃描、聯絡人選擇
-NuntiusTests/        單元測試
-scripts/build-pjsip.sh  編譯 PJSIP 為 xcframework
-docs/ARCHITECTURE.md    架構說明
-../shared/apple/        模型、SIP 引擎（SIP/PJSUA 為 Objective-C 包裝）、儲存、共用畫面
-../shared/tools/make_qr.py  QR 產生工具
+  App/        NuntiusApp (entry point), PhoneController (central state)
+  Calls/      CallKitManager, AppCallAudio, BackgroundKeepAlive
+  Services/   Diagnostics log, Simplified Chinese conversion, app-closed reminder
+  UI/         Keypad, More, QR scanner, contact picker
+NuntiusTests/        Unit tests
+scripts/build-pjsip.sh  Builds PJSIP as an xcframework
+docs/ARCHITECTURE.md    Architecture overview
+../shared/apple/        Models, SIP engine (SIP/PJSUA is the Objective-C wrapper), storage, shared screens
+../shared/tools/make_qr.py  QR code generator
 ```
 
-## 授權
+## License
 
-本專案以 GPL-2.0-or-later 授權，見 [LICENSE](../LICENSE) 與 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
-App 內的「更多 → 關於 → 開源授權」顯示同一份 GPL 全文，元件清單在 `Nuntius/Resources/ThirdPartyLicenses.json`。
+This project is licensed under GPL-2.0-or-later. See [LICENSE](../LICENSE) and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+"More → About → Open Source Licenses" in the app shows the same full GPL text. The component list is in `Nuntius/Resources/ThirdPartyLicenses.json`.

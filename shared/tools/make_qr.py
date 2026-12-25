@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""產生 Nuntius 註冊用 QR Code。
+"""Generate QR codes for registering Nuntius.
 
-安裝：  pip3 install "qrcode[pil]"
-用法：  python3 shared/tools/make_qr.py --user 1001 --pass 密碼 --domain pbx.example.com --name 王小明
-        python3 shared/tools/make_qr.py --csv extensions.csv     # 欄位：user,pass,name[,domain,port,transport,stun,blf,vm]
+Install:  pip3 install "qrcode[pil]"
+Usage:    python3 shared/tools/make_qr.py --user 1001 --pass PASSWORD --domain pbx.example.com --name "John Smith"
+          python3 shared/tools/make_qr.py --csv extensions.csv     # Columns: user,pass,name[,domain,port,transport,stun,blf,vm]
 
-輸出 PNG 到 qr/ 資料夾。QR 內含分機密碼，請當作密碼一樣保管，列印後勿公開張貼。
+Saves PNG files to the qr/ folder. Each QR code contains the extension password, so protect it like a
+password and don't post printed copies in public.
 """
 import argparse, csv, os
 from urllib.parse import urlencode
@@ -37,13 +38,13 @@ def main():
     ap.add_argument("--domain", default="pbx.example.com")
     ap.add_argument("--port"); ap.add_argument("--transport", default="udp")
     ap.add_argument("--name"); ap.add_argument("--csv")
-    ap.add_argument("--blf", help="分機狀態（BLF）清單，例如 196,198 或 196:櫃台,198:倉庫")
-    ap.add_argument("--vm", help="語音信箱號碼（預設 *97，PBX 撥號規則不同時才需要）")
-    ap.add_argument("--stun", help="STUN 伺服器，例如 stun.l.google.com:19302（外網使用時才需要）")
+    ap.add_argument("--blf", help="extension status (BLF) list, e.g., 196,198 or 196:Reception,198:Warehouse")
+    ap.add_argument("--vm", help="voicemail number (default *97; only needed if your PBX uses a different number)")
+    ap.add_argument("--stun", help="STUN server, e.g., stun.l.google.com:19302 (only needed when connecting from outside the network)")
     # 舊版 App 不認得 nuntius://，需改用舊 scheme；不指定名稱時為所有版本都支援的 etxphone
     # Older app versions can't read nuntius:// and need a legacy scheme; without a name it is etxphone, which every version reads
     ap.add_argument("--legacy-scheme", nargs="?", const="etxphone", choices=["redez", "etxphone"],
-                    help="產生舊格式連結（redez:// 或 etxphone://，預設 etxphone），給舊版 App 使用")
+                    help="generate a legacy link (redez:// or etxphone://, default etxphone) for older versions of the app")
     a = ap.parse_args()
     scheme = a.legacy_scheme or "nuntius"
     if a.csv:
@@ -56,7 +57,7 @@ def main():
     elif a.user and a.pw:
         write(a.user, payload(a.user, a.pw, a.domain, a.port, a.transport, a.name, a.stun, a.blf, a.vm, scheme))
     else:
-        ap.error("請提供 --user 與 --pass，或 --csv")
+        ap.error("provide --user and --pass, or --csv")
 
 
 if __name__ == "__main__":

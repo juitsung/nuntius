@@ -49,7 +49,7 @@ xcodebuild build -project Nuntius.xcodeproj -scheme Nuntius -destination 'generi
 
 Every release has a matching tag, for example `ios-v0.1.0`.
 
-For usage notes see [ios/README.md](ios/README.md), and for PBX setup see [shared/docs/REDEZ_LEGACY.md](shared/docs/REDEZ_LEGACY.md) (both in Chinese).
+For usage notes see [ios/README.md](ios/README.md), and for PBX setup see [shared/docs/REDEZ_LEGACY.md](shared/docs/REDEZ_LEGACY.md).
 
 ## Account setup
 
@@ -57,7 +57,7 @@ Nuntius signs in by QR code only. Ask your PBX administrator for a provisioning 
 
 ## License
 
-Copyright (C) 2026 洪易科技股份有限公司 (Hong Yi Technology Co., Ltd.)
+Copyright (C) 2026 Hong Yi Technology Co., Ltd. (洪易科技股份有限公司)
 
 This program is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License, version 2 or (at your option) any later version**. See [LICENSE](LICENSE).
 

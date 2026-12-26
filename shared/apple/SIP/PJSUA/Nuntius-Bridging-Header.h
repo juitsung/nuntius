@@ -1,3 +1,3 @@
-// Swift ↔ Objective-C 橋接標頭。
-// 只匯入純 Foundation 的包裝介面；PJSIP 的 C 標頭只在 RedezPjsua.m 內使用。
+// Swift ↔ Objective-C bridging header.
+// Imports only the pure Foundation wrapper; PJSIP's C headers are used only inside RedezPjsua.m.
 #import "RedezPjsua.h"

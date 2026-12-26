@@ -1,7 +1,6 @@
 import XCTest
 @testable import Nuntius
 
-/// 測試 bundle 載入時執行：單元測試固定以繁體中文執行（斷言使用中文字串）。
 /// Runs when the test bundle loads: unit tests always run in Traditional Chinese (assertions use Chinese strings).
 @objc(NuntiusTestsSetup)
 final class NuntiusTestsSetup: NSObject {
@@ -37,14 +36,14 @@ final class L10nTests: XCTestCase {
         XCTAssertEqual(AppLanguage(rawValue: "en"), .english)
         XCTAssertEqual(AppLanguage(rawValue: "system"), .system)
         XCTAssertEqual(AppLanguage(rawValue: "zh-Hans"), .simplifiedChinese)
-        // 兩種語言名稱固定用該語言本身表示 / Language names are always shown in their own language
+        // Language names are always shown in their own language
         L10n.setForTest(.english)
         XCTAssertEqual(AppLanguage.chinese.label, "繁體中文")
         L10n.setForTest(.chinese)
         XCTAssertEqual(AppLanguage.english.label, "English")
     }
 
-    /// 简体中文：由繁體原文轉換，並換成大陸用語 / Simplified Chinese: converted from Traditional with Mainland terms
+    /// Simplified Chinese: converted from Traditional with Mainland terms
     func testSimplifiedChinese() {
         L10n.setForTest(.simplifiedChinese)
         XCTAssertFalse(L10n.isEnglish)
@@ -64,7 +63,7 @@ final class L10nTests: XCTestCase {
         XCTAssertEqual(L10n.locale.language.languageCode?.identifier, "zh")
     }
 
-    /// 寫入 AppleLanguages 的值與系統語言對應 / AppleLanguages values and system-language mapping
+    /// AppleLanguages values and system-language mapping
     func testAppleLanguagesAndSystemMapping() {
         XCTAssertNil(AppLanguage.system.appleLanguages)
         XCTAssertEqual(AppLanguage.chinese.appleLanguages, ["zh-Hant"])

@@ -99,14 +99,14 @@ final class VoicemailControllerTests: XCTestCase {
         store.save(.labDefault, password: "pw")
         let phone = PhoneController(engine: CountingSIPEngine(), store: store, settingsDefaults: defaults)
         await waitUntil { phone.registration == .ok }
-        // 模擬 PBX 先拒絕訂閱（尚未收到摘要）
+        // Simulate the PBX rejecting the subscription first (no summary received yet)
         phone.handleVoicemail(.subscribing)
         if phone.voicemail.summary == nil {
             phone.handleVoicemail(.terminated(reason: "Not Found"))
             guard case .unavailable(let text) = phone.voicemail else { return XCTFail("應為無法取得") }
             XCTAssertTrue(text.contains("Not Found"))
         }
-        // 之後 PBX 主動送來 NOTIFY：改為顯示留言數
+        // The PBX then sends a NOTIFY on its own: show the message counts instead
         let s = VoicemailSummary(messagesWaiting: true, newCount: 1, oldCount: 0)
         phone.handleVoicemail(.summary(s, solicited: false))
         XCTAssertEqual(phone.voicemail.badgeCount, 1)

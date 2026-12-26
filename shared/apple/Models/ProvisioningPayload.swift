@@ -1,20 +1,20 @@
 import Foundation
 
-/// QR Code 註冊資料格式（v1）。支援兩種寫法：
+/// QR code registration data format (v1). Two forms are supported:
 ///
-/// 1) URI：
-///    nuntius://provision?v=1&user=1001&pass=secret&domain=pbx.example.com&port=5060&transport=udp&name=王小明
-///    （舊的 redez:// 與 etxphone:// 連結格式相同，仍可使用 / legacy redez:// and etxphone:// links use the same format and still work）
+/// 1) URI:
+///    nuntius://provision?v=1&user=1001&pass=secret&domain=pbx.example.com&port=5060&transport=udp&name=John%20Smith
+///    (legacy redez:// and etxphone:// links use the same format and still work)
 ///
-/// 2) JSON：
-///    {"v":1,"user":"1001","pass":"secret","domain":"pbx.example.com","port":5060,"transport":"udp","name":"王小明"}
+/// 2) JSON:
+///    {"v":1,"user":"1001","pass":"secret","domain":"pbx.example.com","port":5060,"transport":"udp","name":"John Smith"}
 ///
-/// 選填欄位：auth（驗證帳號）、proxy（外撥代理）、name、port、transport、
-///          stun（STUN 伺服器，有值即啟用，例如 stun.l.google.com:19302）、ice（1/0）、
-///          blf（分機狀態清單：URI 寫 `blf=196,198` 或 `blf=196:櫃台,198:倉庫`；
-///               JSON 可寫字串、`["196","198"]`、`[196,198]` 或 `[{"number":"196","label":"櫃台"}]`）、
-///          pickup（指定代接前綴，預設 `**`）、gpickup（群組代接代碼，預設 `*8`）、
-///          vm（語音信箱號碼，預設 `*97`）
+/// Optional fields: auth (authentication username), proxy (outbound proxy), name, port, transport,
+///          stun (STUN server; enabled if present, e.g. stun.l.google.com:19302), ice (1/0),
+///          blf (extension status list: in a URI, `blf=196,198` or `blf=196:Reception,198:Warehouse`;
+///               in JSON, a string, `["196","198"]`, `[196,198]` or `[{"number":"196","label":"Reception"}]`),
+///          pickup (directed pickup prefix, `**` by default), gpickup (group pickup code, `*8` by default),
+///          vm (voicemail number, `*97` by default)
 struct ProvisioningPayload: Codable, Equatable {
     var v: Int = 1
     var user: String
@@ -43,7 +43,6 @@ struct ProvisioningPayload: Codable, Equatable {
         }
     }
 
-    /// 佈建連結的 scheme：nuntius:// 為主；redez:// 與 etxphone:// 是舊連結與已印出的 QR Code，必須繼續支援。
     /// Provisioning link schemes: nuntius:// is primary; redez:// and etxphone:// cover older links and printed QR codes and must keep working.
     static let scheme = "nuntius"
     static let legacySchemes: Set<String> = ["redez", "etxphone"]
@@ -104,7 +103,7 @@ struct ProvisioningPayload: Codable, Equatable {
     }
 }
 
-/// QR Code 中的 BLF 清單：接受逗號分隔字串、字串／數字陣列，或 {number,label} 物件陣列。
+/// BLF list in a QR code: accepts a comma-separated string, an array of strings/numbers, or an array of {number,label} objects.
 struct BLFList: Codable, Equatable {
     var entries: [BLFEntry]
 

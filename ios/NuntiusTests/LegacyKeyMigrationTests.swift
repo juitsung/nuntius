@@ -1,9 +1,9 @@
 import XCTest
 @testable import Nuntius
 
-/// 改名 Redez：舊設定與密碼的搬移 / Redez rename: migrating old settings and the password
+/// Redez rename: migrating old settings and the password
 final class LegacyKeyMigrationTests: XCTestCase {
-    /// 記憶體版密碼儲存 / In-memory password storage
+    /// In-memory password storage
     private final class MemoryPasswords: PasswordStorage {
         var items: [String: String] = [:]
         func read(account: String) -> String? { items[account] }
@@ -78,7 +78,7 @@ final class LegacyKeyMigrationTests: XCTestCase {
         XCTAssertTrue(new.items.isEmpty && old.items.isEmpty)
     }
 
-    /// 所有舊鍵都對應到程式實際使用的新鍵 / Every legacy key maps to a key the app actually uses
+    /// Every legacy key maps to a key the app actually uses
     func testKeyMapping() {
         let mapped = Set(LegacyKeyMigration.legacyKeys.map(LegacyKeyMigration.newKey))
         for key in [AccountStore.registrationEnabledKey, BLFRefreshInterval.key, MessageStore.lastReadKey,

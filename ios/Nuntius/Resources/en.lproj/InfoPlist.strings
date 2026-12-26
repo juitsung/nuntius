@@ -1,4 +1,4 @@
-/* 英文權限說明（系統語言為英文時使用）/ English permission prompts, used when the system language is English */
+/* English permission prompts, used when the system language is English */
 "NSMicrophoneUsageDescription" = "The microphone is used during calls.";
 "NSCameraUsageDescription" = "Scan a QR code to set up your extension automatically.";
 "NSContactsUsageDescription" = "Show contact names for incoming calls and recents (can be turned off in More → iPhone Integration).";

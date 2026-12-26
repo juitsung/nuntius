@@ -1,15 +1,14 @@
 import SwiftUI
 
-/// 開源授權資訊：原始碼網址、GPL 全文與第三方元件清單。
 /// Open source information: source code URL, full GPL text and the third-party component list.
 enum OpenSourceInfo {
-    /// 著作權聲明（與 THIRD_PARTY_NOTICES.md 相同）/ Copyright notice (same as THIRD_PARTY_NOTICES.md)
+    /// Copyright notice (same as THIRD_PARTY_NOTICES.md)
     static let copyright = "Copyright (C) 2026 洪易科技股份有限公司"
 
-    /// 公開的原始碼網址 / Public source code URL
+    /// Public source code URL
     static let sourceCodeURL = URL(string: "https://github.com/juitsung/nuntius")!
 
-    /// 一個第三方元件（欄位對應 ThirdPartyLicenses.json）/ One third-party component (mirrors ThirdPartyLicenses.json)
+    /// One third-party component (mirrors ThirdPartyLicenses.json)
     struct Component: Decodable, Identifiable, Equatable {
         let name: String
         let version: String
@@ -19,20 +18,20 @@ enum OpenSourceInfo {
         var id: String { name }
     }
 
-    /// GPL-2.0 全文（專案根目錄的 LICENSE）/ Full GPL-2.0 text (LICENSE in the repo root)
+    /// Full GPL-2.0 text (LICENSE in the repo root)
     static func gplText(in bundle: Bundle = .main) -> String? {
         guard let url = bundle.url(forResource: "LICENSE", withExtension: nil) else { return nil }
         return try? String(contentsOf: url, encoding: .utf8)
     }
 
-    /// App 內含的第三方元件；沒有打包資源時為空 / Bundled third-party components; empty if the resource is missing
+    /// Bundled third-party components; empty if the resource is missing
     static func components(in bundle: Bundle = .main) -> [Component] {
         guard let url = bundle.url(forResource: "ThirdPartyLicenses", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return [] }
         return (try? JSONDecoder().decode([Component].self, from: data)) ?? []
     }
 
-    /// 例如「0.1.0 (1)」/ e.g. "0.1.0 (1)"
+    /// e.g. "0.1.0 (1)"
     static var appVersion: String {
         let info = Bundle.main.infoDictionary
         return "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
@@ -44,7 +43,7 @@ enum OpenSourceInfo {
     }
 }
 
-/// 更多 → 關於 → 開源授權 / More → About → Open Source Licenses
+/// More → About → Open Source Licenses
 struct OpenSourceLicenseView: View {
     private let components = OpenSourceInfo.components()
 
@@ -81,7 +80,7 @@ struct OpenSourceLicenseView: View {
     }
 }
 
-/// 可捲動的授權全文（授權條文維持原文，不翻譯）/ Scrollable license text (kept in its original language)
+/// Scrollable license text (kept in its original language)
 struct LicenseTextView: View {
     let title: String
     let text: String?

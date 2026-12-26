@@ -22,7 +22,7 @@ final class NativeIntegrationTests: XCTestCase {
         while !condition(), Date() < deadline { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
-    // MARK: 設定的儲存與預設值
+    // MARK: Saved settings and defaults
 
     func testDefaultsAllOnWhenNeverSaved() {
         let s = NativeIntegrationSettings.load(from: defaults)
@@ -38,11 +38,11 @@ final class NativeIntegrationTests: XCTestCase {
         let loaded = NativeIntegrationSettings.load(from: defaults)
         XCTAssertEqual(loaded, s)
         XCTAssertTrue(loaded.showInRecents)
-        XCTAssertFalse(loaded.effectiveShowInRecents)   // 關閉 CallKit 時不會寫入通話記錄
+        XCTAssertFalse(loaded.effectiveShowInRecents)   // Nothing is written to call history when CallKit is off
     }
 
     func testPartialKeysKeepOthersOn() {
-        // 只存過其中一個鍵：其他維持預設開啟
+        // Only one of the keys was saved: the others stay on by default
         defaults.set(false, forKey: NativeIntegrationSettings.Key.contacts)
         let s = NativeIntegrationSettings.load(from: defaults)
         XCTAssertFalse(s.contactNames)
@@ -55,7 +55,7 @@ final class NativeIntegrationTests: XCTestCase {
         XCTAssertEqual(b.changes(from: NativeIntegrationSettings()), ["通話記錄=關"])
     }
 
-    // MARK: 號碼處理
+    // MARK: Number handling
 
     func testContactKeys() {
         XCTAssertEqual(ContactDirectory.keys(for: "196"), ["196"])
@@ -109,13 +109,13 @@ final class NativeIntegrationTests: XCTestCase {
         s.callKitEnabled = true
         phone.updateNativeSettings(s)
         XCTAssertTrue(phone.hasPendingNativeChange)
-        XCTAssertFalse(phone.isUsingCallKit)          // 通話中不切換
+        XCTAssertFalse(phone.isUsingCallKit)          // Don't switch during a call
 
-        phone.hangup()                                // 不用 CallKit：直接交給引擎掛斷
+        phone.hangup()                                // Without CallKit: hang up through the engine directly
         await waitUntil { phone.activeCall == nil }
         XCTAssertNil(phone.activeCall)
         XCTAssertFalse(phone.hasPendingNativeChange)
-        XCTAssertTrue(phone.isUsingCallKit)           // 通話結束後套用
+        XCTAssertTrue(phone.isUsingCallKit)           // Applied after the call ends
     }
 
     func testDisplayNameUsesBLFLabel() {
@@ -133,9 +133,9 @@ final class NativeIntegrationTests: XCTestCase {
         s.save(to: defaults)
         store.save(SIPAccount.labDefault, password: "pw")
         let phone = PhoneController(engine: CountingSIPEngine(), store: store, settingsDefaults: defaults)
-        XCTAssertNotEqual(phone.registration, .ok)    // 註冊結果是非同步回報的
+        XCTAssertNotEqual(phone.registration, .ok)    // The registration result is reported asynchronously
         phone.dialFromSystem("1002", source: "測試")
-        XCTAssertNil(phone.activeCall)                // 還沒註冊完成，先等
+        XCTAssertNil(phone.activeCall)                // Not registered yet, so wait
         await waitUntil { phone.activeCall != nil }
         XCTAssertEqual(phone.activeCall?.remote, "1002")
         await waitUntil { phone.activeCall?.state == .connected }

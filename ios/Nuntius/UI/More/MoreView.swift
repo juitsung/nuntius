@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct MoreView: View {
-    /// 例如「0.1.0 (1)」
+    /// e.g. "0.1.0 (1)"
     static var appVersion: String {
         let info = Bundle.main.infoDictionary
         let v = info?["CFBundleShortVersionString"] as? String ?? "?"
@@ -69,7 +69,7 @@ struct MoreView: View {
 
                 NativeIntegrationSection()
 
-                // 語言（切換後立即生效）/ Language, takes effect immediately
+                // Language, takes effect immediately
                 LanguageSection()
 
                 Section {
@@ -130,7 +130,7 @@ struct MoreView: View {
     }
 }
 
-/// 更多 → iPhone 原生整合
+/// More → iPhone Integration
 struct NativeIntegrationSection: View {
     @EnvironmentObject var phone: PhoneController
 

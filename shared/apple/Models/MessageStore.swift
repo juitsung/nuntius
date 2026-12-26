@@ -1,6 +1,6 @@
 import Foundation
 
-/// 一個對話（LINE 的聊天室）：同一個對方分機的所有訊息。
+/// One conversation (like a chat in LINE): all messages with the same extension.
 struct Conversation: Identifiable, Equatable {
     var peer: String
     var lastMessage: SIPTextMessage
@@ -8,7 +8,7 @@ struct Conversation: Identifiable, Equatable {
     var id: String { peer }
 }
 
-/// 訊息與已讀時間的本機保存（Application Support/messages.json；最多保留最近 1000 則）。
+/// Stores messages and read times on the phone (Application Support/messages.json; keeps the latest 1000 messages).
 struct MessageStore {
     static let limit = 1000
     private let url: URL
@@ -27,7 +27,7 @@ struct MessageStore {
     func loadMessages() -> [SIPTextMessage] {
         guard let data = try? Data(contentsOf: url),
               var list = try? JSONDecoder().decode([SIPTextMessage].self, from: data) else { return [] }
-        // 上次關閉 App 時仍在傳送中的訊息：視為未送達
+        // Still sending when the app was last closed: treat as undelivered
         for i in list.indices where list[i].status == .sending { list[i].status = .failed(tr("App 已關閉，未確認是否送達", "App was closed; delivery not confirmed")) }
         return list
     }
@@ -46,7 +46,7 @@ struct MessageStore {
         defaults.set(value, forKey: Self.lastReadKey)
     }
 
-    /// 依最後一則訊息時間排序的對話清單
+    /// Conversations sorted by the time of their last message
     static func conversations(_ messages: [SIPTextMessage], lastRead: [String: Date]) -> [Conversation] {
         var byPeer: [String: (last: SIPTextMessage, unread: Int)] = [:]
         for m in messages {

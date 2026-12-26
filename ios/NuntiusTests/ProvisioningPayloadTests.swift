@@ -44,7 +44,6 @@ final class ProvisioningPayloadTests: XCTestCase {
         XCTAssertNil(p.makeAccount().natSettings.effectiveSTUNServer)
     }
 
-    /// nuntius:// 與舊的 redez://、etxphone:// 解析結果相同；其他 scheme 不接受
     /// nuntius:// and the legacy redez:// and etxphone:// parse identically; other schemes are rejected
     func testAcceptsNewAndLegacySchemes() throws {
         let query = "://provision?v=1&user=1001&pass=abc&domain=pbx&transport=tcp&vm=8500"
@@ -56,7 +55,6 @@ final class ProvisioningPayloadTests: XCTestCase {
         XCTAssertThrowsError(try ProvisioningPayload.parse("other" + query))
     }
 
-    /// Info.plist 註冊的 scheme 必須與解析器接受的一致，且 nuntius 排第一
     /// The schemes registered in Info.plist must match the ones the parser accepts, with nuntius first
     func testRegisteredURLSchemes() throws {
         let types = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]])

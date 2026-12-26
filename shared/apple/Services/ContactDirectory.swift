@@ -1,14 +1,14 @@
 import Foundation
 import Contacts
 
-/// 以號碼查系統聯絡人名稱。第一次載入時把所有聯絡人的電話號碼建成快取，
-/// 來電時（可能在背景）只查快取，不阻塞也不跳權限視窗。
+/// Looks up contact names by number. The first load caches the phone numbers of all contacts;
+/// incoming calls (possibly in the background) only check the cache, so they never block or show a permission prompt.
 @MainActor
 final class ContactDirectory {
     private let store = CNContactStore()
     private var namesByDigits: [String: String] = [:]
     private var observer: NSObjectProtocol?
-    /// 快取更新後呼叫（讓畫面重新整理）
+    /// Called after the cache updates (so views can refresh)
     var onChange: (() -> Void)?
 
     static var authorizationStatus: CNAuthorizationStatus {
@@ -21,7 +21,7 @@ final class ContactDirectory {
         return s == .authorized
     }
 
-    /// 只取數字（保留開頭的 +），用來比對
+    /// Keeps only digits (and a leading +) for matching
     nonisolated static func digits(_ number: String) -> String {
         var out = ""
         for (i, ch) in number.enumerated() {
@@ -31,7 +31,7 @@ final class ContactDirectory {
         return out
     }
 
-    /// 比對用的候選鍵：原樣數字；+886 開頭轉成 0 開頭
+    /// Candidate keys for matching: the digits as is, and +886 numbers converted to start with 0
     nonisolated static func keys(for number: String) -> [String] {
         let d = digits(number)
         guard !d.isEmpty else { return [] }
@@ -41,7 +41,7 @@ final class ContactDirectory {
         return keys
     }
 
-    /// 要求權限（只在使用者開啟「來電顯示聯絡人名稱」時呼叫）
+    /// Requests permission (only called when the user turns on "Show contact names for callers")
     func requestAccess(completion: @escaping @MainActor (Bool) -> Void) {
         store.requestAccess(for: .contacts) { granted, _ in
             Task { @MainActor in
@@ -52,7 +52,7 @@ final class ContactDirectory {
         }
     }
 
-    /// 重新載入快取（已授權時）
+    /// Reloads the cache (if permission was granted)
     func reload() {
         guard Self.isAuthorized else { namesByDigits = [:]; return }
         if observer == nil {

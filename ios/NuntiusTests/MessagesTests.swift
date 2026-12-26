@@ -13,7 +13,7 @@ final class MessageStoreTests: XCTestCase {
         let list = MessageStore.conversations(msgs, lastRead: ["196": t0])
         XCTAssertEqual(list.map(\.peer), ["196", "198"])
         XCTAssertEqual(list[0].lastMessage.text, "d")
-        XCTAssertEqual(list[0].unread, 1)   // 只有 c 晚於已讀時間（d 是自己送的）
+        XCTAssertEqual(list[0].unread, 1)   // Only c is later than the read time (d was sent by us)
         XCTAssertEqual(list[1].unread, 1)
     }
 
@@ -67,7 +67,7 @@ final class MessagesControllerTests: XCTestCase {
         XCTAssertEqual(phone.messages.last?.text, "你好")
         await waitUntil { phone.messages.first?.status == .sent && phone.messages.count == 2 }
         XCTAssertEqual(phone.messages.first?.status, .sent)
-        XCTAssertEqual(phone.unreadMessageCount, 1)   // 模擬引擎回覆一則
+        XCTAssertEqual(phone.unreadMessageCount, 1)   // The mock engine sends one reply
         phone.openChat("196")
         XCTAssertEqual(phone.unreadMessageCount, 0)
         phone.closeChat("196")

@@ -1,29 +1,29 @@
 import Foundation
 import AVFoundation
 
-/// 以 PJSIP（pjsua）實作的 SIP 引擎。
-/// 負責：REGISTER（Digest 驗證）、INVITE/BYE、保留（re-INVITE）、靜音、DTMF（RFC 2833）、SIP MESSAGE。
-/// 實際的 C API 呼叫都在 RedezPjsua（Objective-C）裡；這裡負責狀態對應與 UUID 管理。
-/// 所有方法都應在主執行緒呼叫；RedezPjsua 也一律在主執行緒回呼。
+/// SIP engine built on PJSIP (pjsua).
+/// Handles REGISTER (Digest authentication), INVITE/BYE, hold (re-INVITE), mute, DTMF (RFC 2833) and SIP MESSAGE.
+/// The actual C API calls are in RedezPjsua (Objective-C); this class maps states and manages UUIDs.
+/// Call all methods on the main thread; RedezPjsua always calls back on the main thread too.
 final class PjsipSIPEngine: NSObject, SIPEngine {
     weak var delegate: SIPEngineDelegate?
 
     private let pj = RedezPjsua.shared
     private var account: SIPAccount?
 
-    /// 我們的 UUID（同時也是 CallKit 的 UUID）↔ pjsua call id
+    /// Our UUID (also the CallKit UUID) ↔ pjsua call id
     private var idByCall: [Int: UUID] = [:]
     private var calls: [UUID: CallInfo] = [:]
 
-    /// BLF：要監看的分機號碼，以及訂閱 URI → 分機號碼
+    /// BLF: extensions to monitor, and subscription URI → extension number
     private var blfNumbers: [String] = []
     private var blfNumberByURI: [String: String] = [:]
-    /// 每個分機最後回報給 UI 的燈號（重建訂閱期間略過暫時的「未知」，避免燈號閃一下）
+    /// Last lamp state reported to the UI for each extension (skips the brief "unknown" while resubscribing so lamps don't flicker)
     private var blfLastState: [String: BLFState] = [:]
 
     func start() throws {
         pj.delegate = self
-        // CallKit 會負責啟用音訊工作階段；這裡只先設定類別與模式。
+        // CallKit activates the audio session; only set the category and mode here.
         try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat,
                                                          options: [.allowBluetoothHFP])
         try pj.start(withUserAgent: "Nuntius/0.1")
@@ -39,7 +39,7 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
             case .tls: return .TLS
             }
         }()
-        // 外撥代理（選填）：加上 ;lr 讓 PJSIP 以鬆散路由（loose routing）送出
+        // Outbound proxy (optional): add ;lr so PJSIP uses loose routing
         let proxy = account.proxy.flatMap { p -> String? in
             p.isEmpty ? nil : "sip:\(p):\(account.port);transport=\(account.transport.rawValue);lr"
         }
@@ -52,7 +52,7 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
                                 authUser: account.authUsername ?? account.username,
                                 password: password,
                                 transport: transport)
-        // 新帳號的 PBX 位址可能不同：重算訂閱 URI（實際 SUBSCRIBE 於註冊成功後才送出）
+        // The new account may use a different PBX address: recompute the subscription URIs (SUBSCRIBE is only sent after registering)
         applyBLF()
     }
 
@@ -60,7 +60,7 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
         guard pj.hasAccount else { return }
         pj.unregister()
         blfLastState = [:]
-        // 帳號刪除後 pjsua 不一定會再回呼，直接通知 UI
+        // pjsua may not call back after the account is deleted, so notify the UI directly
         delegate?.engine(self, registrationChanged: .cleared)
     }
 
@@ -110,7 +110,7 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
         pj.sendDTMF(String(digit), call: callId)
     }
 
-    // MARK: 註冊維護
+    // MARK: Registration upkeep
     func refreshRegistration() { pj.refreshRegistration() }
     func networkChanged() { pj.handleNetworkChange() }
     var isRegistered: Bool { pj.isRegistered }
@@ -119,7 +119,7 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
         pj.setSoundDeviceActive(active)
     }
 
-    // MARK: 分機狀態（BLF）
+    // MARK: Extension status (BLF)
     func setBLF(_ numbers: [String]) {
         blfNumbers = numbers
         applyBLF()
@@ -147,7 +147,7 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
         return BLFRefreshReport(sent: r.sent, recreated: r.recreated.map(number), failed: r.failed.map(number))
     }
 
-    // MARK: 語音信箱（MWI）
+    // MARK: Voicemail (MWI)
     @discardableResult
     func checkVoicemail() -> Bool {
         guard account != nil else { return false }
@@ -164,7 +164,7 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
         try pj.sendMessage(text, to: Self.targetURI(number, account: account))
     }
 
-    /// 送出訊息的 token（pjsua user_data）→ 訊息 id
+    /// Token of a sent message (pjsua user_data) → message id
     private var messageTokens: [Int: UUID] = [:]
     private var nextMessageToken = 1
 
@@ -183,19 +183,18 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
         }
     }
 
-    // MARK: - 工具
+    // MARK: - Helpers
 
     private func callId(for id: UUID) -> Int? {
         idByCall.first(where: { $0.value == id })?.key
     }
 
-    /// 撥號／訊息目的地。未帶 @ 時送往帳號的 PBX（domain:port），
-    /// 連接埠非預設值（例如 5080）時一定要帶上，否則 INVITE 會送到 5060 而收不到回應（408）。
+    /// Target for calls and messages. Without an @, it goes to the account's PBX (domain:port).
+    /// A non-default port (e.g. 5080) must be included, or the INVITE goes to 5060 and gets no response (408).
     static func targetURI(_ number: String, account: SIPAccount) -> String {
         let trimmed = number.trimmingCharacters(in: .whitespaces)
         guard trimmed.contains("@") else { return account.uri(forUser: trimmed) }
         let base = trimmed.lowercased().hasPrefix("sip:") ? trimmed : "sip:\(trimmed)"
-        // TCP／TLS 帳號：要求通話與訊息也走相同傳輸
         // TCP/TLS accounts: calls and messages use the same transport
         return base + account.transportParameter
     }
@@ -207,7 +206,7 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
         delegate?.engine(self, callChanged: c)
     }
 
-    /// 從 `"顯示名稱" <sip:1002@pbx.example.com>` 這類字串取出分機號碼。
+    /// Extracts the extension number from a string like `"Display Name" <sip:1002@pbx.example.com>`.
     static func username(fromSIP value: String) -> String {
         var s = Substring(value)
         if let lt = s.firstIndex(of: "<"), let gt = s[lt...].firstIndex(of: ">") {
@@ -224,7 +223,7 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
     }
 }
 
-// MARK: - RedezPjsuaDelegate（主執行緒）
+// MARK: - RedezPjsuaDelegate (main thread)
 extension PjsipSIPEngine: RedezPjsuaDelegate {
     func pjsuaRegistrationChanged(withCode code: Int, reason: String, expires: Int) {
         DiagnosticsLog.log("SIP 註冊回應：\(code) \(reason) expires=\(expires)")
@@ -243,7 +242,7 @@ extension PjsipSIPEngine: RedezPjsuaDelegate {
         if let existing = idByCall[callId] {
             id = existing
         } else {
-            // 新來電：產生 UUID 並交給 CallKit
+            // New incoming call: create a UUID and hand it to CallKit
             id = UUID()
             idByCall[callId] = id
         }
@@ -255,7 +254,7 @@ extension PjsipSIPEngine: RedezPjsuaDelegate {
         case .calling:
             info.state = .outgoing
         case .early:
-            // 來電回 180 後也會進入 EARLY，仍維持「來電」狀態
+            // An incoming call also enters EARLY after we answer 180; keep it in the "incoming" state
             if info.state == .incoming { return }
             info.state = .ringing
         case .connecting:
@@ -265,7 +264,7 @@ extension PjsipSIPEngine: RedezPjsuaDelegate {
             info.state = .connected
             if info.startedAt == nil { info.startedAt = Date() }
         case .disconnected:
-            // 正常掛斷（BYE/CANCEL/2xx）不帶原因；其他失敗帶 SIP 狀態碼
+            // A normal hangup (BYE/CANCEL/2xx) has no reason; other failures include the SIP status code
             let normal = lastCode < 300 || lastCode == 487
             info.state = .ended(normal ? nil : "\(lastCode) \(lastReason)")
             idByCall[callId] = nil
@@ -294,10 +293,10 @@ extension PjsipSIPEngine: RedezPjsuaDelegate {
                                             termCode: info.terminationCode, termReason: info.terminationReason)
         let previous = blfLastState[number]
         if case .offline(let reason) = state, previous != state {
-            // 相同原因不重複記錄（例如沒有 hint 的分機，每次重試都回 404）
+            // Don't log the same reason again (e.g. an extension without a hint gets a 404 on every retry)
             DiagnosticsLog.log("BLF \(number) 訂閱終止：\(reason ?? "未知原因")")
         }
-        // 重新訂閱時 pjsua 會先回報 SENT/ACCEPTED（＝未知）：已有燈號時保留，等 NOTIFY
+        // When resubscribing, pjsua reports SENT/ACCEPTED (= unknown) first: keep the existing lamp state until the NOTIFY arrives
         if state == .unknown, let previous, previous != .unknown { return }
         blfLastState[number] = state
         delegate?.engine(self, blfChanged: number, state: state)
@@ -318,7 +317,7 @@ extension PjsipSIPEngine: RedezPjsuaDelegate {
         case "TERMINATED":
             delegate?.engine(self, voicemail: .terminated(reason: reason))
         default:
-            break   // ACTIVE：等 NOTIFY 帶留言數
+            break   // ACTIVE: wait for the NOTIFY with the message counts
         }
     }
 

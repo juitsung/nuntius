@@ -2,7 +2,7 @@ import XCTest
 @testable import Nuntius
 
 final class BLFTests: XCTestCase {
-    // MARK: QR Code 佈建
+    // MARK: QR code provisioning
 
     func testURIBLFList() throws {
         let p = try ProvisioningPayload.parse(
@@ -14,7 +14,7 @@ final class BLFTests: XCTestCase {
     }
 
     func testURIBLFListWithLabelsAndDuplicates() throws {
-        // %E6%AB%83%E5%8F%B0 = 櫃台
+        // %E6%AB%83%E5%8F%B0 = "front desk" in Chinese
         let p = try ProvisioningPayload.parse(
             "nuntius://provision?user=146&pass=x&domain=pbx&blf=196:%E6%AB%83%E5%8F%B0;198%20196")
         let e = p.makeAccount().blfEntries
@@ -62,10 +62,10 @@ final class BLFTests: XCTestCase {
         XCTAssertEqual(p.makeAccount().pickupSettings, .default)
     }
 
-    // MARK: 儲存相容性
+    // MARK: Storage compatibility
 
     func testOldSavedAccountDecodes() throws {
-        // 舊版存檔：沒有 blf / pickup 欄位
+        // Saved by an older version: no blf / pickup fields
         let old = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","displayName":"x","username":"146","domain":"pbx","port":5060,"transport":"udp"}"#
         let acc = try JSONDecoder().decode(SIPAccount.self, from: Data(old.utf8))
         XCTAssertEqual(acc.blfEntries, [])
@@ -85,7 +85,7 @@ final class BLFTests: XCTestCase {
         XCTAssertEqual(e.number, "196")
     }
 
-    // MARK: dialog-info → 燈號
+    // MARK: dialog-info → lamp state
 
     private func state(_ sub: String = "ACTIVE", dialog: Bool = true, _ st: String = "",
                        dir: String = "", remote: String = "", code: Int = 0, reason: String = "") -> BLFState {
@@ -94,23 +94,23 @@ final class BLFTests: XCTestCase {
     }
 
     func testDialogInfoMapping() {
-        // chan_sip 閒置：<dialog><state>terminated</state></dialog>
+        // chan_sip idle: <dialog><state>terminated</state></dialog>
         XCTAssertEqual(state("ACTIVE", "terminated"), .idle)
-        // 沒有 <dialog> 元素也是閒置
+        // No <dialog> element also means idle
         XCTAssertEqual(state("ACTIVE", dialog: false), .idle)
-        // notifyringing=yes：early + recipient
+        // notifyringing=yes: early + recipient
         XCTAssertEqual(state("ACTIVE", "early", dir: "recipient", remote: "sip:146@pbx.example.com"),
                        .ringing(from: "146"))
         XCTAssertEqual(state("ACTIVE", "early"), .ringing(from: nil))
-        // 對方自己撥出中
+        // The monitored extension is placing a call
         XCTAssertEqual(state("ACTIVE", "early", dir: "initiator"), .busy)
         XCTAssertEqual(state("ACTIVE", "confirmed"), .busy)
         XCTAssertEqual(state("active", "CONFIRMED"), .busy)
-        // 尚在訂閱中
+        // Still subscribing
         XCTAssertEqual(state("SENT", dialog: false), .unknown)
         XCTAssertEqual(state("ACCEPTED", dialog: false), .unknown)
         XCTAssertEqual(state("NULL", dialog: false), .unknown)
-        // 訂閱被拒：489 Bad Event（allowsubscribe=no）、404（沒有 hint）
+        // Subscription rejected: 489 Bad Event (allowsubscribe=no), 404 (no hint)
         XCTAssertEqual(state("TERMINATED", dialog: false, code: 489, reason: "Bad Event"), .offline("489 Bad Event"))
         XCTAssertEqual(state("TERMINATED", dialog: false, code: 200, reason: "noresource"), .offline("noresource"))
         XCTAssertEqual(state("TERMINATED", dialog: false), .offline(nil))

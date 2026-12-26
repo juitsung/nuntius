@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// 第一次開啟：只提供「掃描 QR Code」設定帳號。
 /// First launch: scanning a QR code is the only way to set up an account.
 struct WelcomeView: View {
     @EnvironmentObject var phone: PhoneController
@@ -22,7 +21,7 @@ struct WelcomeView: View {
             }
             .buttonStyle(.borderedProminent).tint(.green)
 
-            // 語言切換 / Language switch, available on first launch
+            // Language switch, available on first launch
             LanguageToggleButton()
             if let scanError { Text(scanError).foregroundStyle(.red).font(.footnote) }
         }

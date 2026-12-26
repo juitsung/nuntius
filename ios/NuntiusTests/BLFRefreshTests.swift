@@ -1,7 +1,7 @@
 import XCTest
 @testable import Nuntius
 
-/// 記錄分機狀態更新次數的假引擎
+/// Fake engine that counts extension status refreshes
 final class RefreshCountingEngine: MockSIPEngine {
     private(set) var refreshCount = 0
     var nextReport: BLFRefreshReport?
@@ -37,7 +37,7 @@ final class BLFRefreshTests: XCTestCase {
         }
     }
 
-    /// 已存好帳號（含 BLF 清單）並等 Mock 引擎註冊成功
+    /// Saves an account (with a BLF list) and waits for the mock engine to register
     private func registeredController(blf: [String] = ["196", "198"]) async -> (PhoneController, RefreshCountingEngine) {
         var acc = SIPAccount.labDefault
         acc.blfEntries = blf.map { BLFEntry(number: $0) }
@@ -49,7 +49,7 @@ final class BLFRefreshTests: XCTestCase {
         return (phone, engine)
     }
 
-    // MARK: 設定儲存與向下相容
+    // MARK: Saved settings and backward compatibility
 
     func testIntervalDefaultsTo60SecondsWhenNeverSaved() {
         XCTAssertNil(defaults.object(forKey: BLFRefreshInterval.key))
@@ -77,7 +77,7 @@ final class BLFRefreshTests: XCTestCase {
         XCTAssertEqual(BLFRefreshInterval.allCases.map(\.label), ["關閉", "15 秒", "30 秒", "60 秒", "5 分鐘"])
     }
 
-    // MARK: 排程條件
+    // MARK: Scheduling conditions
 
     func testPolicy() {
         let now = Date()
@@ -92,10 +92,10 @@ final class BLFRefreshTests: XCTestCase {
         XCTAssertFalse(can(.disabled, enabled: false))
         XCTAssertFalse(can(enabled: false))
         XCTAssertFalse(can(entries: false))
-        // 背景：有背景待機才更新
+        // Background: refresh only with background standby on
         XCTAssertTrue(can(bg: true, standby: true))
         XCTAssertFalse(can(bg: true, standby: false))
-        // 避免重疊：3 秒內不重複
+        // Avoid overlap: no repeat within 3 seconds
         XCTAssertFalse(can(last: now.addingTimeInterval(-1)))
         XCTAssertTrue(can(last: now.addingTimeInterval(-BLFRefreshPolicy.minimumGap)))
     }
@@ -106,7 +106,7 @@ final class BLFRefreshTests: XCTestCase {
         XCTAssertEqual(BLFRefreshReport(failed: ["196"]).problemSignature, "無法送出 SUBSCRIBE 196")
     }
 
-    // MARK: PhoneController 排程（MockSIPEngine）
+    // MARK: PhoneController scheduling (MockSIPEngine)
 
     func testTimerUsesSavedInterval() async {
         BLFRefreshInterval.seconds15.save(to: defaults)
@@ -117,7 +117,7 @@ final class BLFRefreshTests: XCTestCase {
 
     func testChangingIntervalReschedulesAndPersists() async {
         let (phone, _) = await registeredController()
-        XCTAssertEqual(phone.blfRefreshTimerInterval, 60)   // 預設
+        XCTAssertEqual(phone.blfRefreshTimerInterval, 60)   // Default
         phone.setBLFRefreshInterval(.seconds30)
         XCTAssertEqual(phone.blfRefreshTimerInterval, 30)
         XCTAssertEqual(BLFRefreshInterval.load(from: defaults), .seconds30)
@@ -130,7 +130,7 @@ final class BLFRefreshTests: XCTestCase {
         let (phone, engine) = await registeredController()
         phone.blfRefreshTick()
         XCTAssertEqual(engine.refreshCount, 1)
-        // 3 秒內再次觸發（例如同時開啟分頁）：略過，不重疊
+        // Triggered again within 3 seconds (e.g. the tab opens at the same time): skipped, no overlap
         phone.refreshBLF(trigger: .appear)
         XCTAssertEqual(engine.refreshCount, 1)
         XCTAssertTrue(phone.refreshBLF(trigger: .manual, now: Date().addingTimeInterval(5)))
@@ -143,7 +143,7 @@ final class BLFRefreshTests: XCTestCase {
         XCTAssertNil(phone.blfRefreshTimerInterval)
         phone.blfRefreshTick()
         XCTAssertEqual(engine.refreshCount, 0)
-        // 關閉自動更新時仍可手動更新
+        // Manual refresh still works with auto-refresh off
         XCTAssertTrue(phone.refreshBLF(trigger: .manual))
         XCTAssertEqual(engine.refreshCount, 1)
     }
@@ -168,16 +168,16 @@ final class BLFRefreshTests: XCTestCase {
         store.save(acc, password: "pw")
         let engine = RefreshCountingEngine()
         let phone = PhoneController(engine: engine, store: store, settingsDefaults: defaults)
-        XCTAssertNotEqual(phone.registration, .ok)   // Mock 1 秒後才註冊成功
+        XCTAssertNotEqual(phone.registration, .ok)   // The mock takes 1 second to register
         phone.blfRefreshTick()
         XCTAssertEqual(engine.refreshCount, 0)
     }
 
     func testRefreshUpdatesLastUpdated() async {
         let (phone, _) = await registeredController()
-        await waitUntil { phone.blfLastUpdated != nil }   // 第一次訂閱的 NOTIFY
+        await waitUntil { phone.blfLastUpdated != nil }   // NOTIFY from the first subscription
         let first = try? XCTUnwrap(phone.blfLastUpdated)
-        try? await Task.sleep(for: .milliseconds(1100))     // 超過 1 秒的合併間隔
+        try? await Task.sleep(for: .milliseconds(1100))     // Past the 1-second coalescing interval
         await phone.refreshBLFAndWait()
         XCTAssertNotNil(phone.blfLastUpdated)
         if let first, let now = phone.blfLastUpdated { XCTAssertGreaterThan(now, first) }

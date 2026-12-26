@@ -5,46 +5,46 @@ import Network
 import UIKit
 import UserNotifications
 
-/// App 的中央狀態：帳號、註冊狀態、目前通話、訊息。UI 只跟這個物件互動。
+/// The app's central state: account, registration, current call and messages. The UI only talks to this object.
 @MainActor
 final class PhoneController: ObservableObject {
     @Published private(set) var account: SIPAccount?
     @Published private(set) var registration: RegistrationState = .none
     @Published private(set) var activeCall: CallInfo?
     @Published private(set) var recents: [CallInfo] = []
-    /// 訊息（SIP MESSAGE），保存在手機上（MessageStore）
+    /// Messages (SIP MESSAGE), stored on the phone (MessageStore)
     @Published private(set) var messages: [SIPTextMessage] = [] {
         didSet { messageStore.saveMessages(messages) }
     }
-    /// 每個對話最後一次閱讀的時間（計算未讀數）
+    /// When each conversation was last read (used for unread counts)
     @Published private(set) var messagesLastRead: [String: Date] = [:] {
         didSet { messageStore.saveLastRead(messagesLastRead) }
     }
     @Published var lastError: String?
-    /// 分機狀態（BLF）：分機號碼 → 燈號；沒有資料代表「未知」
+    /// Extension status (BLF): extension number → lamp state; no entry means "unknown"
     @Published private(set) var blfStates: [String: BLFState] = [:]
-    /// 分機狀態最後一次收到 PBX 回報（NOTIFY）的時間；尚未收到為 nil
+    /// When the PBX last reported extension status (NOTIFY); nil if nothing has arrived yet
     @Published private(set) var blfLastUpdated: Date?
-    /// 分機狀態自動更新間隔（更多 → 分機狀態（BLF））
+    /// Auto-refresh interval for extension status (More → Extension Status (BLF))
     @Published private(set) var blfRefreshInterval: BLFRefreshInterval
-    /// 「註冊此分機」開關：關閉時保留帳號，但不向 PBX 註冊（不能撥打、也收不到來電）
+    /// "Register this extension" switch: when off, the account is kept but not registered with the PBX (no outgoing or incoming calls)
     @Published private(set) var isRegistrationEnabled: Bool
-    /// iPhone 原生整合開關（更多 → iPhone 原生整合）
+    /// iPhone integration switches (More → iPhone Integration)
     @Published private(set) var nativeSettings: NativeIntegrationSettings
-    /// 聯絡人快取更新時遞增，讓顯示名稱的畫面重新整理
+    /// Incremented when the contact cache updates, so views showing names refresh
     @Published private(set) var contactsRevision = 0
-    /// 原生通話畫面設定的變更若在通話中，延到通話結束後才套用
+    /// If the native call screen setting changes during a call, it is applied after the call ends
     @Published private(set) var hasPendingNativeChange = false
-    /// 語音信箱：PBX 回報的留言數（MWI）
+    /// Voicemail: message counts reported by the PBX (MWI)
     @Published private(set) var voicemail: VoicemailStatus = .unknown
 
-    /// App 唯一的實例
+    /// The app's only instance
     static let shared = PhoneController()
 
     private let engine: SIPEngine
     private let store: AccountStore
     private let settingsDefaults: UserDefaults
-    /// 使用 CallKit 時才有；關閉「使用 iPhone 原生通話畫面」時為 nil
+    /// Only set when CallKit is in use; nil when "Use the native iPhone call screen" is off
     private var callKit: CallKitManager?
     private lazy var appAudio = AppCallAudio(engine: engine)
     private let contacts = ContactDirectory()
@@ -81,16 +81,16 @@ final class PhoneController: ObservableObject {
         }
     }
 
-    // MARK: 待機穩定性
+    // MARK: Standby reliability
     private let pathMonitor = NWPathMonitor()
     private var lastPathSignature: String?
     private var heartbeat: Timer?
 
-    /// 監看網路變化，並每 60 秒檢查一次註冊與背景待機狀態。
-    /// （App 在背景靠無聲音訊保持執行，所以 Timer 仍會觸發）
+    /// Watches for network changes, and checks registration and background standby every 60 seconds.
+    /// (Silent audio keeps the app running in the background, so the Timer still fires.)
     private func startStandbyMonitoring() {
         pathMonitor.pathUpdateHandler = { [weak self] path in
-            // 加上預設閘道：同一個介面換了 Wi‑Fi 網路（介面名稱不變）也能偵測到
+            // Include the default gateway so a switch to another Wi‑Fi network is detected even if the interface name stays the same
             let signature = path.status == .satisfied
                 ? path.availableInterfaces.map(\.name).joined(separator: ",")
                     + "|" + path.gateways.map { "\($0)" }.joined(separator: ",")
@@ -102,7 +102,7 @@ final class PhoneController: ObservableObject {
         let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.standbyCheck() }
         }
-        RunLoop.main.add(timer, forMode: .common)   // 捲動畫面時也照常觸發
+        RunLoop.main.add(timer, forMode: .common)   // Keep firing while the user scrolls
         heartbeat = timer
     }
 
@@ -113,7 +113,7 @@ final class PhoneController: ObservableObject {
         }
         guard let last = lastPathSignature, last != signature, satisfied, account != nil,
               isRegistrationEnabled else { return }
-        // Wi‑Fi 重新連線或 IP 改變：舊的 SIP 連線已失效，立即重建並重新註冊
+        // Wi‑Fi reconnected or the IP changed: the old SIP connection is dead, so rebuild it and register again right away
         DiagnosticsLog.log("網路已變更，重建 SIP 連線並重新註冊")
         engine.networkChanged()
     }
@@ -121,7 +121,7 @@ final class PhoneController: ObservableObject {
     private func standbyCheck() {
         guard account != nil, activeCall == nil, isRegistrationEnabled else { return }
         if inBackground {
-            // 背景心跳寫入診斷記錄：若記錄中心跳中斷，代表 App 當時被 iOS 暫停或終止
+            // Log a background heartbeat: a gap in the log means iOS suspended or terminated the app at that point
             let remaining = UIApplication.shared.backgroundTimeRemaining
             let remainText = remaining > 100_000 ? "不限（音訊保活中）" : "\(Int(remaining)) 秒"
             let reg = registration.label, pjOK = engine.isRegistered
@@ -139,18 +139,18 @@ final class PhoneController: ObservableObject {
             break
         default:
             DiagnosticsLog.log("心跳：註冊狀態為「\(registration.label)」，重新註冊")
-            reRegister()   // 失敗或已登出：重新註冊
+            reRegister()   // Failed or signed out: register again
         }
     }
 
-    // MARK: 背景待機
+    // MARK: Background standby
     private let keepAlive = BackgroundKeepAlive.shared
     private var inBackground = false
 
-    /// App 進入背景：沒有通話時啟動背景待機，維持 SIP 註冊以接聽來電
+    /// App entered the background: if there's no call, start background standby to stay registered for incoming calls
     func enterBackground() {
         inBackground = true
-        // 不用 CallKit 且來電響鈴中被切到背景：改用通知提醒，並保持背景執行
+        // Sent to the background while ringing without CallKit: alert with a notification instead and keep running
         if callKit == nil, let c = activeCall, c.state == .incoming {
             appAudio.stopRinging()
             let name = displayName(for: c.remote)
@@ -158,9 +158,9 @@ final class PhoneController: ObservableObject {
             keepAlive.start()
             return
         }
-        // 已停用註冊：不需要背景待機（不播放無聲音訊、不重新註冊）
+        // Registration is off: no background standby needed (no silent audio, no re-registering)
         guard activeCall == nil, account != nil, isRegistrationEnabled else { return }
-        // 申請短暫的背景執行時間，確保在 iOS 暫停 App 之前，無聲音訊已真正開始播放
+        // Request a little background time so the silent audio is really playing before iOS suspends the app
         var task = UIBackgroundTaskIdentifier.invalid
         task = UIApplication.shared.beginBackgroundTask(withName: "RedezKeepAliveStart") {
             DiagnosticsLog.log("⚠️ 啟動保活的背景任務逾時")
@@ -172,7 +172,7 @@ final class PhoneController: ObservableObject {
                 if !ok, self?.inBackground == true {
                     DiagnosticsLog.log("⚠️ 背景保活未啟動，App 可能在數秒後被 iOS 暫停，屆時將收不到來電")
                 }
-                // 註冊狀態若不是已註冊，趁還在執行時重新註冊
+                // If not registered, register again while the app is still running
                 if let self, self.inBackground, self.registration != .ok, self.registration != .progress {
                     self.reRegister()
                 }
@@ -181,22 +181,22 @@ final class PhoneController: ObservableObject {
         }
     }
 
-    /// App 回到前景：停止背景待機；若註冊已失效則重新註冊
+    /// App returned to the foreground: stop background standby, and register again if the registration was lost
     func enterForeground() {
         inBackground = false
         keepAlive.stop(reason: "回到前景")
         guard account != nil, isRegistrationEnabled else { return }
         if registration == .ok {
             engine.refreshRegistration()
-            refreshBLF(trigger: .foreground)   // 背景期間的燈號可能已過時
+            refreshBLF(trigger: .foreground)   // Lamp states may have gone stale in the background
         }
         else if registration != .progress { reRegister() }
     }
 
-    // MARK: 帳號
+    // MARK: Account
     func apply(_ payload: ProvisioningPayload) {
         var acc = payload.makeAccount()
-        // QR Code 沒帶 BLF／代接欄位時，保留使用者原本在手機上設定的值
+        // If the QR code has no BLF or pickup fields, keep the values the user already set on the phone
         if payload.blf == nil, let old = account?.blf { acc.blf = old }
         if acc.pickup == nil, let old = account?.pickup { acc.pickup = old }
         if acc.voicemail == nil, let old = account?.voicemail { acc.voicemail = old }
@@ -204,14 +204,13 @@ final class PhoneController: ObservableObject {
     }
 
     func save(_ acc: SIPAccount, password: String) {
-        // 換了分機或 PBX：舊的留言數不再適用
+        // Different extension or PBX: the old message counts no longer apply
         if let old = account, old.username != acc.username || old.domain != acc.domain { resetVoicemail() }
         store.save(acc, password: password)
         account = acc
         connect(acc, password: password)
     }
 
-    /// 修改 NAT 穿透設定：儲存後重新註冊才會套用
     /// Change the NAT traversal settings: saved, then applied by registering again
     func updateNATSettings(_ settings: NATSettings) {
         guard var acc = account, acc.natSettings != settings else { return }
@@ -229,7 +228,7 @@ final class PhoneController: ObservableObject {
     func signOut() {
         engine.unregister()
         engine.setBLF([])
-        store.clear()   // 也會把註冊開關重設為開啟
+        store.clear()   // Also resets the registration switch to on
         account = nil
         isRegistrationEnabled = true
         registration = .none
@@ -237,7 +236,7 @@ final class PhoneController: ObservableObject {
         resetVoicemail()
     }
 
-    /// 切換「註冊此分機」。關閉＝取消註冊（帳號保留）；開啟＝用已儲存的帳號重新註冊。
+    /// Toggles "Register this extension". Off = unregister (the account is kept); on = register again with the saved account.
     func setRegistrationEnabled(_ enabled: Bool) {
         guard enabled != isRegistrationEnabled else { return }
         if !enabled, activeCall != nil {
@@ -248,10 +247,10 @@ final class PhoneController: ObservableObject {
         store.isRegistrationEnabled = enabled
         DiagnosticsLog.log("使用者\(enabled ? "開啟" : "關閉")「註冊此分機」\(inBackground ? "（背景）" : "")")
         if enabled {
-            reRegister()   // 註冊成功後 BLF 會自動重新訂閱
+            reRegister()   // BLF resubscribes automatically once registration succeeds
             if inBackground, activeCall == nil, account != nil { keepAlive.start() }
         } else {
-            // engine.unregister 會先取消 BLF 訂閱，再送出 expires=0 的 REGISTER
+            // engine.unregister cancels the BLF subscriptions first, then sends a REGISTER with expires=0
             engine.unregister()
             registration = .disabled
             resetBLFStates()
@@ -261,7 +260,7 @@ final class PhoneController: ObservableObject {
     }
 
     private func connect(_ acc: SIPAccount, password: String) {
-        // 已停用註冊：只保存設定，不送 REGISTER（儲存帳號、掃描 QR Code 都不會自動開啟）
+        // Registration is off: save the settings only, without sending REGISTER (saving an account or scanning a QR code never turns it back on)
         guard isRegistrationEnabled else {
             resetBLFStates()
             resetVoicemail()
@@ -269,18 +268,18 @@ final class PhoneController: ObservableObject {
             return
         }
         AVAudioApplication.requestRecordPermission { _ in }
-        // 換帳號／重新註冊：舊訂閱會被取消，燈號先回到未知，等新的 NOTIFY
+        // New account or re-registration: old subscriptions are canceled, so lamps go back to unknown until a new NOTIFY arrives
         resetBLFStates()
         engine.setBLF(acc.blfEntries.map(\.number))
         do { try engine.register(account: acc, password: password) }
         catch { registration = .failed(error.localizedDescription) }
     }
 
-    // MARK: 語音信箱（MWI）
+    // MARK: Voicemail (MWI)
     var voicemailSettings: VoicemailSettings { account?.voicemailSettings ?? .default }
     private var lastVoicemailNewCount: Int?
 
-    /// 撥打語音信箱（例如 *97）
+    /// Calls voicemail (e.g. *97)
     func callVoicemail() {
         let n = voicemailSettings.trimmedNumber
         guard !n.isEmpty else { lastError = tr("尚未設定語音信箱號碼，請到「更多 → 語音信箱」設定。", "No voicemail number is set. Set it in More → Voicemail."); return }
@@ -288,7 +287,7 @@ final class PhoneController: ObservableObject {
         dial(n)
     }
 
-    /// 立即向 PBX 查詢留言數
+    /// Asks the PBX for the message counts right now
     func checkVoicemail() {
         guard isRegistrationEnabled else { lastError = Self.registrationDisabledMessage; return }
         guard registration == .ok else { lastError = tr("尚未完成註冊，無法查詢語音信箱", "Not registered yet; can’t check voicemail"); return }
@@ -300,7 +299,7 @@ final class PhoneController: ObservableObject {
         }
     }
 
-    /// 修改語音信箱號碼：只存設定，不重新註冊
+    /// Changes the voicemail number: saves the setting only, without re-registering
     func updateVoicemailSettings(_ settings: VoicemailSettings) {
         guard var acc = account else { return }
         var s = settings
@@ -326,7 +325,7 @@ final class PhoneController: ObservableObject {
             if case .unknown = voicemail { voicemail = .checking }
             if case .unavailable = voicemail { voicemail = .checking }
         case .terminated(let reason):
-            // 已有摘要（例如 PBX 主動送的 NOTIFY）時保留，只記錄
+            // If a summary already exists (e.g. from a NOTIFY the PBX sent on its own), keep it and just log this
             if voicemail.summary == nil {
                 let text = VoicemailEvent.explain(reason)
                 if voicemail != .unavailable(text) { DiagnosticsLog.log("語音信箱：\(text)") }
@@ -342,7 +341,7 @@ final class PhoneController: ObservableObject {
                                    + "（\(solicited ? "查詢回應" : "PBX 主動通知")）")
             }
             voicemail = .summary(summary, updated: now)
-            // 新留言增加（第一次收到摘要不提醒，避免每次開 App 都跳通知）
+            // More new messages (the first summary doesn't alert, so opening the app doesn't trigger a notification every time)
             if let last = lastVoicemailNewCount, newCount > last {
                 VoicemailNotifier.shared.notifyNewMessages(newCount: newCount, urgent: summary.urgentNew)
             } else if newCount == 0 {
@@ -353,12 +352,12 @@ final class PhoneController: ObservableObject {
         }
     }
 
-    // MARK: 分機狀態（BLF）與代接
+    // MARK: Extension status (BLF) and call pickup
     var blfEntries: [BLFEntry] { account?.blfEntries ?? [] }
 
     func blfState(for number: String) -> BLFState { blfStates[number] ?? .unknown }
 
-    /// 修改 BLF 清單：只存設定並增刪訂閱，不重新註冊
+    /// Changes the BLF list: saves it and adds or removes subscriptions, without re-registering
     func updateBLF(_ entries: [BLFEntry]) {
         guard var acc = account else { return }
         let cleaned = BLFEntry.dedupe(entries.compactMap { e in
@@ -374,13 +373,13 @@ final class PhoneController: ObservableObject {
         engine.setBLF(cleaned.map(\.number))
     }
 
-    // MARK: 分機狀態定期更新
+    // MARK: Periodic extension status refresh
     private var blfRefreshTimer: Timer?
     private var lastBLFRefreshAt: Date?
-    /// 上一次記錄到診斷記錄的更新問題（相同問題不重複記錄）
+    /// The last refresh problem written to the diagnostics log (repeats of the same problem aren't logged)
     private var lastBLFProblem: String?
 
-    /// 目前自動更新計時器的間隔（測試用；關閉時為 nil）
+    /// Current interval of the auto-refresh timer (for tests; nil when off)
     var blfRefreshTimerInterval: TimeInterval? { blfRefreshTimer?.timeInterval }
 
     func setBLFRefreshInterval(_ interval: BLFRefreshInterval) {
@@ -399,19 +398,19 @@ final class PhoneController: ObservableObject {
         let timer = Timer(timeInterval: seconds, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.blfRefreshTick() }
         }
-        timer.tolerance = seconds * 0.1   // 讓 iOS 合併喚醒，省電
+        timer.tolerance = seconds * 0.1   // Let iOS coalesce wakeups to save battery
         RunLoop.main.add(timer, forMode: .common)
         blfRefreshTimer = timer
     }
 
-    /// 自動更新計時器觸發
+    /// Auto-refresh timer fired
     func blfRefreshTick() {
         guard blfRefreshInterval != .off else { return }
         refreshBLF(trigger: .timer)
     }
 
-    /// 更新分機狀態：重新送出 SUBSCRIBE，PBX 回 NOTIFY 後燈號與「最後更新」時間會更新。
-    /// 只在已註冊、註冊開關開啟、前景或背景待機中進行；距上次不到 3 秒時略過（避免重疊）。
+    /// Refreshes extension status: sends SUBSCRIBE again; the PBX's NOTIFY then updates the lamps and the "last updated" time.
+    /// Only runs when registered, with the registration switch on, and in the foreground or background standby; skipped within 3 seconds of the last refresh to avoid overlap.
     @discardableResult
     func refreshBLF(trigger: BLFRefreshTrigger, now: Date = Date()) -> Bool {
         guard BLFRefreshPolicy.canRefresh(registration: registration, registrationEnabled: isRegistrationEnabled,
@@ -420,7 +419,7 @@ final class PhoneController: ObservableObject {
                                           lastRefresh: lastBLFRefreshAt, now: now) else { return false }
         lastBLFRefreshAt = now
         let report = engine.refreshBLF()
-        // 只記錄問題（重建／失敗），而且相同問題只記一次，避免每 15 秒灌爆診斷記錄
+        // Log only problems (recreated or failed), and each one only once, so a 15-second refresh doesn't flood the diagnostics log
         let problem = report.problemSignature
         if problem != lastBLFProblem {
             if let problem { DiagnosticsLog.log("分機狀態更新（\(trigger.rawValue)）：\(problem)") }
@@ -430,7 +429,7 @@ final class PhoneController: ObservableObject {
         return true
     }
 
-    /// 下拉更新／更新按鈕：送出更新並等 PBX 回 NOTIFY（最多約 2 秒）
+    /// Pull to refresh / Refresh button: sends the refresh and waits for the PBX's NOTIFY (up to about 2 seconds)
     func refreshBLFAndWait() async {
         let started = Date()
         refreshBLF(trigger: .manual)
@@ -441,7 +440,7 @@ final class PhoneController: ObservableObject {
         }
     }
 
-    /// 收到 NOTIFY：更新「最後更新」時間（1 秒內只更新一次，減少畫面重繪）
+    /// NOTIFY received: update the "last updated" time (at most once per second to limit redraws)
     private func markBLFUpdated(_ now: Date = Date()) {
         if let last = blfLastUpdated, now.timeIntervalSince(last) < 1 { return }
         blfLastUpdated = now
@@ -468,7 +467,7 @@ final class PhoneController: ObservableObject {
         store.update(acc)
     }
 
-    /// 指定代接：撥「代接前綴＋分機號」（預設 **196）
+    /// Directed pickup: dials the pickup prefix plus the extension (**196 by default)
     func pickup(_ number: String) {
         guard let code = account?.pickupSettings.directedPickupNumber(for: number) else {
             lastError = tr("尚未設定指定代接前綴（更多 → 代接設定）", "No directed pickup prefix is set (More → Pickup Settings)")
@@ -478,7 +477,7 @@ final class PhoneController: ObservableObject {
         dial(code)
     }
 
-    /// 群組代接：撥 features.conf 的 pickupexten（預設 *8）
+    /// Group pickup: dials pickupexten from features.conf (*8 by default)
     func groupPickup() {
         let code = account?.pickupSettings.groupCode.trimmingCharacters(in: .whitespaces) ?? ""
         guard !code.isEmpty else {
@@ -488,8 +487,8 @@ final class PhoneController: ObservableObject {
         dial(code)
     }
 
-    // MARK: 通話
-    /// 停用註冊時，撥號／訊息顯示的提示
+    // MARK: Calls
+    /// Shown when the user tries to call or send a message while registration is off
     static var registrationDisabledMessage: String { tr("此分機已停用註冊，無法撥打電話。請到「更多 → 帳號」開啟「註冊此分機」。", "Registration is off for this extension, so calls can’t be made. Turn on “Register this extension” in More → Account.") }
 
     func dial(_ number: String) {
@@ -509,15 +508,15 @@ final class PhoneController: ObservableObject {
             if let callKit {
                 callKit.startOutgoing(id: id, number: n, name: displayName(for: n))
             } else {
-                appAudio.activate()   // 不用 CallKit：App 自己啟用通話音訊
+                appAudio.activate()   // Without CallKit, the app activates call audio itself
             }
         } catch { lastError = error.localizedDescription }
     }
 
-    // MARK: 從系統撥號（電話 App 的最近通話／聯絡人）
+    // MARK: Calls started by the system (Phone app Recents / Contacts)
     private var pendingDial: String?
 
-    /// 系統要求撥號：App 可能剛被喚醒、還在註冊中，等註冊成功再撥（最多 20 秒）
+    /// The system asked us to place a call. The app may have just been woken up and still be registering, so wait for registration before dialing (up to 20 seconds)
     func dialFromSystem(_ number: String, source: String) {
         let n = number.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty else { return }
@@ -561,7 +560,7 @@ final class PhoneController: ObservableObject {
     func toggleHold() {
         guard let c = activeCall else { return }
         let hold = c.state != .held
-        // 透過 CallKit 保留：原生通話畫面的「保留」按鈕會同步亮起
+        // Hold through CallKit so the Hold button on the native call screen lights up too
         if let callKit { callKit.setHeld(id: c.id, hold) } else { try? engine.setHeld(hold, call: c.id) }
     }
     func toggleSpeaker() {
@@ -571,7 +570,7 @@ final class PhoneController: ObservableObject {
         activeCall = c
     }
 
-    /// 音訊路由改變（原生通話畫面切換擴音、接上藍牙耳機）：同步 App 內的擴音按鈕
+    /// Audio route changed (speaker toggled on the native call screen, Bluetooth headset connected): sync the in-app speaker button
     private func observeAudioRoute() {
         NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification,
                                                object: nil, queue: nil) { [weak self] _ in
@@ -585,8 +584,8 @@ final class PhoneController: ObservableObject {
         }
     }
 
-    // MARK: iPhone 原生整合
-    /// 顯示名稱：先找 BLF 的自訂名稱，再找 iOS 聯絡人（需開啟「來電顯示聯絡人名稱」）
+    // MARK: iPhone integration
+    /// Display name: the custom BLF name first, then iOS Contacts (requires "Show contact names for callers")
     func displayName(for number: String) -> String? {
         if let label = blfEntries.first(where: { $0.number == number })?.label?
             .trimmingCharacters(in: .whitespaces), !label.isEmpty { return label }
@@ -596,7 +595,7 @@ final class PhoneController: ObservableObject {
 
     var contactsAuthorized: Bool { ContactDirectory.isAuthorized }
 
-    /// 尚未詢問過就跳出權限視窗；已拒絕則開啟「設定」App
+    /// Shows the permission prompt if we haven't asked yet; opens the Settings app if access was denied
     func requestContactsAccess() {
         if ContactDirectory.authorizationStatus == .notDetermined {
             contacts.requestAccess { [weak self] _ in self?.contactsRevision += 1 }
@@ -629,7 +628,7 @@ final class PhoneController: ObservableObject {
         }
     }
 
-    /// 依設定建立／重建／停用 CallKit（只在沒有通話時呼叫）
+    /// Creates, rebuilds or disables CallKit to match the settings (only called when there's no call)
     private func applyCallKitSetting() {
         hasPendingNativeChange = false
         callKit?.invalidate()
@@ -641,12 +640,12 @@ final class PhoneController: ObservableObject {
                            + "，通話記錄=\(nativeSettings.effectiveShowInRecents ? "顯示" : "不顯示")")
     }
 
-    /// 給測試確認目前是否使用 CallKit
+    /// Lets tests check whether CallKit is in use
     var isUsingCallKit: Bool { callKit != nil }
     func sendDTMF(_ d: Character) { if let c = activeCall { engine.sendDTMF(d, call: c.id) } }
 
-    // MARK: 訊息（SIP MESSAGE）
-    /// 目前開著的聊天室（對方分機）；開著時收到的訊息直接算已讀、不跳通知
+    // MARK: Messages (SIP MESSAGE)
+    /// The chat currently open (the other party's extension); messages arriving there count as read and don't trigger a notification
     private(set) var activeChatPeer: String?
 
     var conversations: [Conversation] { MessageStore.conversations(messages, lastRead: messagesLastRead) }
@@ -690,7 +689,7 @@ final class PhoneController: ObservableObject {
         deliver(m)
     }
 
-    /// 重新傳送未送達的訊息（移到對話最後）
+    /// Resends an undelivered message (moves it to the end of the conversation)
     func resendMessage(_ id: UUID) {
         guard let i = messages.firstIndex(where: { $0.id == id }) else { return }
         var m = messages.remove(at: i)
@@ -719,7 +718,7 @@ final class PhoneController: ObservableObject {
         messages[i].status = status
     }
 
-    /// App 圖示徽章：新語音留言 + 未讀訊息
+    /// App icon badge: new voicemails + unread messages
     func updateAppBadge() {
         VoicemailNotifier.shared.setBadge(voicemail.badgeCount + unreadMessageCount)
     }
@@ -728,7 +727,7 @@ final class PhoneController: ObservableObject {
 extension PhoneController: SIPEngineDelegate {
     nonisolated func engine(_ engine: SIPEngine, registrationChanged state: RegistrationState) {
         Task { @MainActor in
-            // 已停用註冊：忽略引擎遲到的回報（例如取消註冊後的「已登出」），維持「已停用」
+            // Registration is off: ignore late reports from the engine (e.g. "signed out" after unregistering) and stay "disabled"
             guard self.isRegistrationEnabled else {
                 if self.registration != .disabled { self.registration = .disabled }
                 return
@@ -739,14 +738,14 @@ extension PhoneController: SIPEngineDelegate {
             self.registration = state
             if state == .ok {
                 self.firePendingDialIfReady()
-                // 註冊成功後 pjsua 會自動送出語音信箱 SUBSCRIBE
+                // pjsua sends the voicemail SUBSCRIBE automatically after registering
                 if case .unknown = self.voicemail { self.voicemail = .checking }
             }
             switch state {
             case .cleared, .none:
                 if self.voicemail != .unknown { self.resetVoicemail() }
-                // 已登出：訂閱已取消，燈號回到未知
-                //（註冊暫時失敗時保留最後燈號；pjsua 的訂閱會自行更新或重試）
+                // Signed out: subscriptions are canceled, so lamps go back to unknown
+                // (On a temporary registration failure, keep the last lamp states; pjsua refreshes or retries its subscriptions itself.)
                 if !self.blfStates.isEmpty || self.blfLastUpdated != nil { self.resetBLFStates() }
             default: break
             }
@@ -776,12 +775,12 @@ extension PhoneController: SIPEngineDelegate {
                 activeCall = c
                 let name = displayName(for: c.remote)
                 if callKit != nil {
-                    // 先停掉背景無聲音訊，把音訊交給 CallKit，再跳出原生來電畫面
+                    // Stop the background silent audio first and hand audio over to CallKit, then show the native incoming call screen
                     keepAlive.stop(reason: "來電") { [weak self] in
                         Task { @MainActor in self?.callKit?.reportIncoming(id: c.id, from: c.remote, name: name) }
                     }
                 } else if inBackground {
-                    // 不用 CallKit：背景時保活繼續（否則 App 會被暫停），改送本機通知
+                    // Without CallKit: keep standby running in the background (otherwise the app gets suspended) and send a local notification instead
                     appAudio.postIncomingNotification(caller: name.map { "\($0)（\(c.remote)）" } ?? c.remote)
                 } else {
                     appAudio.startRinging()
@@ -801,7 +800,7 @@ extension PhoneController: SIPEngineDelegate {
                 activeCall = nil
                 if let reason { lastError = tr("通話結束：\(reason)", "Call ended: \(reason)") }
                 if hasPendingNativeChange { applyCallKitSetting() }
-                // 仍在背景：等 CallKit 釋放音訊後，恢復背景待機
+                // Still in the background: resume background standby once CallKit releases the audio
                 if inBackground {
                     try? await Task.sleep(for: .seconds(1.5))
                     if inBackground, activeCall == nil, isRegistrationEnabled { keepAlive.start() }
@@ -820,7 +819,7 @@ extension PhoneController: SIPEngineDelegate {
             if viewing {
                 self.markRead(message.peer)
             } else if self.inBackground {
-                // App 在背景：送本機通知（點通知回到 App，到「更多 → 擴充功能 → 訊息」查看）
+                // App is in the background: send a local notification (tapping it opens the app; messages are under More → Extensions → Messages)
                 let content = UNMutableNotificationContent()
                 content.title = self.displayName(for: message.peer).map { tr("\($0)（\(message.peer)）", "\($0) (\(message.peer))") } ?? tr("分機 \(message.peer)", "Ext. \(message.peer)")
                 content.body = message.text

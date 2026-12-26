@@ -1,7 +1,7 @@
 import XCTest
 @testable import Nuntius
 
-/// 「開源授權」頁的資源是否確實打包進 App / The license screen's resources are really bundled in the app
+/// The license screen's resources are really bundled in the app
 final class OpenSourceLicenseTests: XCTestCase {
     override func tearDown() {
         L10n.setForTest(.chinese)

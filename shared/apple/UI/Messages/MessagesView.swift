@@ -1,23 +1,23 @@
 import SwiftUI
 
-// 訊息（SIP MESSAGE，RFC 3428）：類似 LINE 的聊天列表與對話畫面。
-// 需 PBX 開啟訊息轉送，例如 chan_sip 的 `accept_outofcall_message=yes` 與 message context（見 shared/docs/REDEZ_LEGACY.md）。
+// Messages (SIP MESSAGE, RFC 3428): a LINE-style chat list and conversation screen.
+// The PBX must relay messages, e.g. chan_sip's `accept_outofcall_message=yes` and a message context (see shared/docs/REDEZ_LEGACY.md).
 
-/// 聊天配色（淺藍灰背景、綠色自己的泡泡、白色對方的泡泡）
+/// Chat colors (light blue-gray background, green bubbles for me, white bubbles for the other party)
 enum ChatStyle {
     static let background = Color(red: 0.78, green: 0.85, blue: 0.92)
     static let outgoing = Color(red: 0.55, green: 0.89, blue: 0.40)
     static let incoming = Color.white
     static let accent = Color(red: 0.02, green: 0.73, blue: 0.33)
 
-    /// 依號碼固定挑一個頭像顏色
+    /// Picks a consistent avatar color for each number
     static func avatarColor(_ key: String) -> Color {
         let palette: [Color] = [.blue, .orange, .purple, .teal, .pink, .indigo, .brown, .cyan]
         let sum = key.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
         return palette[abs(sum) % palette.count]
     }
 
-    /// 列表時間：今天顯示時:分、昨天顯示「昨天」、一週內顯示星期、其他顯示月/日
+    /// Time in the list: hour:minute for today, "Yesterday" for yesterday, the weekday within a week, month/day otherwise
     static func listTime(_ d: Date) -> String {
         let cal = Calendar.current
         if cal.isDateInToday(d) { return d.formatted(date: .omitted, time: .shortened) }
@@ -28,7 +28,7 @@ enum ChatStyle {
         return d.formatted(.dateTime.month(.defaultDigits).day())
     }
 
-    /// 對話中的日期分隔：今天／昨天／11月28日（六）
+    /// Date separator in a conversation: Today / Yesterday / a date with the weekday, e.g. Sat, Nov 28
     static func dayLabel(_ d: Date) -> String {
         let cal = Calendar.current
         if cal.isDateInToday(d) { return tr("今天", "Today") }
@@ -37,7 +37,7 @@ enum ChatStyle {
     }
 }
 
-/// 圓形頭像：自訂名稱的第一個字；沒有名稱時顯示號碼（超過三碼為「頭兩碼…最後一碼」）
+/// Round avatar: the first character of the custom name, or the number if there's no name (over three digits: "first two…last one")
 struct ChatAvatar: View {
     let peer: String
     let name: String?
@@ -48,7 +48,7 @@ struct ChatAvatar: View {
         return Self.numberLabel(peer)
     }
 
-    /// 沒有名稱時顯示號碼：三碼以內顯示完整號碼；超過三碼顯示「頭兩碼…最後一碼」，例如 1234 → 12…4
+    /// Shown when there's no name: the full number up to three digits, otherwise "first two…last one", e.g. 1234 → 12…4
     static func numberLabel(_ number: String) -> String {
         let n = number.trimmingCharacters(in: .whitespaces)
         guard n.count > 3 else { return n }
@@ -71,15 +71,15 @@ struct ChatAvatar: View {
     }
 }
 
-// MARK: - 聊天列表
+// MARK: - Chat list
 
-/// 聊天列表：每個對方分機一列，顯示最後一則訊息、時間與未讀數
+/// Chat list: one row per extension with the last message, its time and the unread count
 struct ConversationListView: View {
     @EnvironmentObject var phone: PhoneController
     @State private var showNewChat = false
-    // 新聊天開啟的對象。用 isPresented 形式推入，不用 value 形式：
-    // 這個畫面是從「更多」以 view 形式 NavigationLink 推進來的，
-    // 在這裡宣告 navigationDestination(for:) 不一定會被登錄，會造成點了沒反應、返回時出現黃色三角空白頁。
+    // The chat to open from New Chat. Pushed with isPresented instead of a value:
+    // this screen is itself pushed from More by a view-based NavigationLink, so a
+    // navigationDestination(for:) declared here isn't always registered. Taps then do nothing, and going back shows a blank page with a yellow triangle.
     @State private var newChatPeer: String?
     @State private var showNewChatPeer = false
     @State private var pendingPeer: String?
@@ -122,7 +122,7 @@ struct ConversationListView: View {
             if let peer = newChatPeer { ChatView(peer: peer) }
         }
         .sheet(isPresented: $showNewChat, onDismiss: {
-            // 等 sheet 完全收起後再推入聊天畫面，避免推入動作被忽略
+            // Wait until the sheet is fully dismissed before pushing the chat, or the push may be ignored
             if let peer = pendingPeer {
                 pendingPeer = nil
                 newChatPeer = peer
@@ -185,7 +185,7 @@ struct ConversationRow: View {
     }
 }
 
-/// 新聊天：輸入分機號碼，或從分機狀態（BLF）清單、iPhone 聯絡人挑選
+/// New chat: enter an extension, or pick one from the extension status (BLF) list or iPhone contacts
 struct NewChatSheet: View {
     @EnvironmentObject var phone: PhoneController
     @Environment(\.dismiss) private var dismiss
@@ -245,7 +245,7 @@ struct NewChatSheet: View {
     }
 }
 
-// MARK: - 對話畫面
+// MARK: - Conversation screen
 
 struct ChatView: View {
     @EnvironmentObject var phone: PhoneController
@@ -253,7 +253,7 @@ struct ChatView: View {
     @State private var draft = ""
     @FocusState private var inputFocused: Bool
 
-    /// 對話中的一列：日期分隔或一則訊息
+    /// One row in a conversation: a date separator or a message
     private enum Row: Identifiable {
         case day(Date)
         case message(SIPTextMessage, showAvatar: Bool, showTail: Bool)
@@ -272,7 +272,7 @@ struct ChatView: View {
         for m in phone.messages(with: peer) {
             let newDay = prev.map { !cal.isDate($0.date, inSameDayAs: m.date) } ?? true
             if newDay { result.append(.day(cal.startOfDay(for: m.date))) }
-            // 同一方連續、5 分鐘內的訊息合成一組：只有第一則顯示頭像與泡泡尾巴
+            // Messages from the same side within 5 minutes form a group: only the first shows the avatar and bubble tail
             let grouped = !newDay && prev?.incoming == m.incoming
                 && m.date.timeIntervalSince(prev?.date ?? .distantPast) < 300
             result.append(.message(m, showAvatar: m.incoming && !grouped, showTail: !grouped))
@@ -373,7 +373,7 @@ struct ChatView: View {
     }
 }
 
-/// 對話中的一則訊息：對方在左（頭像＋白泡泡），自己在右（綠泡泡）；時間與狀態顯示在泡泡旁
+/// One message: the other party on the left (avatar + white bubble), me on the right (green bubble); time and status appear next to the bubble
 struct MessageRow: View {
     @EnvironmentObject var phone: PhoneController
     let message: SIPTextMessage
@@ -444,7 +444,7 @@ struct MessageRow: View {
     }
 }
 
-/// 圓角泡泡，第一則帶一個小尾巴（對方在左上、自己在右上）
+/// Rounded bubble; the first in a group has a small tail (top left for the other party, top right for me)
 struct ChatBubbleShape: Shape {
     let incoming: Bool
     let tail: Bool

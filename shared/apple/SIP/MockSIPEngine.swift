@@ -1,6 +1,6 @@
 import Foundation
 
-/// 不連任何 PBX 的假引擎：讓 SwiftUI 預覽與單元測試不需要 PBX 也能跑起 UI。
+/// Fake engine that never connects to a PBX, so SwiftUI previews and unit tests can run the UI without one.
 class MockSIPEngine: SIPEngine {
     weak var delegate: SIPEngineDelegate?
     private var calls: [UUID: CallInfo] = [:]
@@ -50,7 +50,7 @@ class MockSIPEngine: SIPEngine {
         }
     }
 
-    /// 模擬語音信箱：2 則新留言、5 則舊留言
+    /// Simulated voicemail: 2 new messages, 5 old messages
     @discardableResult
     func checkVoicemail() -> Bool {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -63,13 +63,13 @@ class MockSIPEngine: SIPEngine {
 
     private var blfNumbers: [String] = []
 
-    /// 模擬 BLF：全部顯示閒置，198 顯示響鈴（方便預覽燈號）
+    /// Simulated BLF: everything idle except 198, which is ringing (handy for previewing lamps)
     func setBLF(_ numbers: [String]) {
         blfNumbers = numbers
         emitBLF(numbers)
     }
 
-    /// 模擬定期更新：每個分機再回報一次目前狀態（像 PBX 回 NOTIFY）
+    /// Simulated periodic refresh: reports each extension's current state again (like NOTIFYs from the PBX)
     @discardableResult
     func refreshBLF() -> BLFRefreshReport {
         emitBLF(blfNumbers)

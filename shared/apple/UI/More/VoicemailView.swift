@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 語音信箱：PBX 回報的留言數、撥打信箱、信箱號碼設定。
+/// Voicemail: message counts reported by the PBX, calling the mailbox, and the mailbox number setting.
 struct VoicemailView: View {
     @EnvironmentObject var phone: PhoneController
     @State private var number = ""
@@ -111,7 +111,7 @@ struct VoicemailView: View {
     }
 }
 
-/// 撥號畫面上方的語音信箱按鈕：顯示新留言數，點一下撥打信箱
+/// Voicemail button above the dial pad: shows the new message count; tap to call the mailbox
 struct VoicemailButton: View {
     @EnvironmentObject var phone: PhoneController
 

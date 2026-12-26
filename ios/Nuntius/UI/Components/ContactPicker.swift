@@ -1,8 +1,8 @@
 import SwiftUI
 import ContactsUI
 
-/// 選擇聯絡人的電話號碼（CNContactPickerViewController 在獨立行程執行，不需要聯絡人權限）。
-/// 直接從最上層的 view controller 呈現；包在 SwiftUI sheet 裡有時會顯示空白。
+/// Picks a phone number from a contact (CNContactPickerViewController runs in its own process, so no contacts permission is needed).
+/// Presented directly from the topmost view controller; wrapping it in a SwiftUI sheet sometimes shows a blank screen.
 @MainActor
 final class ContactPicker: NSObject, CNContactPickerDelegate {
     static let shared = ContactPicker()
@@ -31,7 +31,7 @@ final class ContactPicker: NSObject, CNContactPickerDelegate {
         Task { @MainActor in self.completion = nil }
     }
 
-    /// 只留可撥號的字元（數字、開頭 +、* #）
+    /// Keeps only dialable characters (digits, a leading +, * and #)
     nonisolated static func dialable(_ s: String) -> String {
         var out = ""
         for ch in s {

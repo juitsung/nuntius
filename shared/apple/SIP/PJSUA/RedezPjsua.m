@@ -1,16 +1,16 @@
 #import "RedezPjsua.h"
-// PJSIP 標頭檔的 Doxygen 註解有些與宣告不符，略過這類文件警告
+// Some Doxygen comments in the PJSIP headers don't match their declarations; silence those documentation warnings
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdocumentation"
 #pragma clang diagnostic ignored "-Wdocumentation-deprecated-sync"
 #include <pjsua-lib/pjsua.h>
-// 分機狀態定期更新需要取得 buddy 的 dialog 與訂閱（pjsua 公開 API 在訂閱有效時不會重送 SUBSCRIBE）
+// Periodic extension status refresh needs the buddy's dialog and subscription (the public pjsua API won't resend SUBSCRIBE while a subscription is active)
 #include <pjsua-lib/pjsua_internal.h>
 #pragma clang diagnostic pop
 
 #define THIS_FILE "RedezPjsua.m"
 
-// MARK: - 小工具
+// MARK: - Helpers
 
 static NSString *RedezString(const pj_str_t *s) {
     if (s == NULL || s->ptr == NULL || s->slen <= 0) return @"";
@@ -20,12 +20,11 @@ static NSString *RedezString(const pj_str_t *s) {
     return str ?: @"";
 }
 
-/// 注意：pj_str() 只保存指標，不複製內容；呼叫端須確保字串在使用期間有效。
+/// Note: pj_str() only stores the pointer and doesn't copy the content; the caller must keep the string alive while it's in use.
 static pj_str_t RedezPjStr(NSString *s) {
     return pj_str((char *)s.UTF8String);
 }
 
-/// 依介面語言選字串（與 Swift 的 tr() 相同規則：UserDefaults「appLanguage」，跟隨系統時看系統偏好語言）
 /// Pick a string for the UI language (same rule as Swift's tr(): UserDefaults "appLanguage"; "system" follows the preferred language)
 static NSString *RedezTr(NSString *zh, NSString *en) {
     NSString *lang = [NSUserDefaults.standardUserDefaults stringForKey:@"appLanguage"];
@@ -34,7 +33,7 @@ static NSString *RedezTr(NSString *zh, NSString *en) {
     else if ([lang isEqualToString:@"zh-TW"]) english = NO;
     else if ([lang isEqualToString:@"zh-Hans"]) english = NO;
     else english = ![NSLocale.preferredLanguages.firstObject.lowercaseString hasPrefix:@"zh"];
-    // 简体中文：由繁體原文轉換 / Simplified Chinese: converted from the Traditional text
+    // Simplified Chinese: converted from the Traditional text
     if (!english) {
         NSString *sys = NSLocale.preferredLanguages.firstObject.lowercaseString ?: @"";
         BOOL followSystem = lang.length == 0 || [lang isEqualToString:@"system"];
@@ -60,7 +59,7 @@ static NSError *RedezSimpleError(NSInteger code, NSString *msg) {
                            userInfo:@{NSLocalizedDescriptionKey: msg}];
 }
 
-/// 從非 PJSIP 建立的執行緒（例如主執行緒、CallKit 佇列）呼叫 pjsua 前必須先註冊。
+/// Threads not created by PJSIP (e.g. the main thread or CallKit's queue) must be registered before calling pjsua.
 static void RedezRegisterThread(void) {
     if (!pj_thread_is_registered()) {
         static __thread pj_thread_desc desc;
@@ -70,7 +69,7 @@ static void RedezRegisterThread(void) {
     }
 }
 
-// MARK: - pjsua 回呼（在 PJSIP 執行緒上執行，統一轉到主執行緒通知 delegate）
+// MARK: - pjsua callbacks (run on PJSIP threads; the delegate is always notified on the main thread)
 
 static void RedezOnRegState2(pjsua_acc_id acc_id, pjsua_reg_info *info);
 static void RedezOnIncomingCall(pjsua_acc_id acc_id, pjsua_call_id call_id, pjsip_rx_data *rdata);
@@ -91,60 +90,60 @@ static void RedezOnMWIState(pjsua_acc_id acc_id, pjsip_evsub *evsub);
 @implementation RedezPjsuaBLFRefreshResult
 @end
 
-/// 定期更新時，在原 dialog 內送出的 SUBSCRIBE 的 Expires（秒）。
-/// pjsua 第一次訂閱固定用 PJSIP_DLG_EVENT_DEFAULT_EXPIRES（600 秒，編譯時決定）；
-/// 縮短後 pjsip 自動續訂也改用這個值，PBX 重開機遺失訂閱時能較快發現。
-/// Asterisk chan_sip 接受 subminexpiry（預設 60）～ submaxexpiry（預設 3600）之間的值。
+/// Expires (in seconds) of the SUBSCRIBE sent in the existing dialog during a periodic refresh.
+/// pjsua's first subscription always uses PJSIP_DLG_EVENT_DEFAULT_EXPIRES (600 seconds, set at compile time).
+/// With a shorter value, pjsip's automatic renewals use it too, so subscriptions lost in a PBX restart are noticed sooner.
+/// Asterisk chan_sip accepts values between subminexpiry (60 by default) and submaxexpiry (3600 by default).
 static const pj_uint32_t RedezBLFRefreshExpires = 300;
-/// 語音信箱訂閱有效期（秒）。checkVoicemail 會在兩個值之間切換，讓 pjsua_acc_modify 強制更新訂閱。
+/// Voicemail subscription lifetime in seconds. checkVoicemail alternates between two values so pjsua_acc_modify is forced to refresh the subscription.
 static const unsigned RedezMWIExpires = 3600;
-/// 同一個分機兩次送出 SUBSCRIBE 的最小間隔（秒）：上一個可能還在等 PBX 回應
+/// Minimum gap in seconds between SUBSCRIBEs for the same extension: the previous one may still be waiting for the PBX
 static const NSTimeInterval RedezBLFMinResubscribeGap = 5;
-/// 被 PBX 明確拒絕（404 沒有 hint、403、489 不支援 dialog 事件）的訂閱，重建的最小間隔（秒）
+/// Minimum gap in seconds before recreating a subscription the PBX explicitly rejected (404 no hint, 403, 489 dialog event not supported)
 static const NSTimeInterval RedezBLFRejectedRetryGap = 300;
 
 typedef NS_ENUM(NSInteger, RedezBLFRefreshOutcome) {
-    RedezBLFRefreshOutcomeSent,          ///< 已在原 dialog 送出 SUBSCRIBE
-    RedezBLFRefreshOutcomePending,       ///< 第一次 SUBSCRIBE 尚未收到回應
-    RedezBLFRefreshOutcomeNeedsRecreate, ///< 訂閱已終止或不存在
-    RedezBLFRefreshOutcomeBusy,          ///< 取不到鎖（PJSIP 執行緒正在處理），這次略過
-    RedezBLFRefreshOutcomeFailed         ///< 無法送出 SUBSCRIBE
+    RedezBLFRefreshOutcomeSent,          ///< SUBSCRIBE sent in the existing dialog
+    RedezBLFRefreshOutcomePending,       ///< No response to the first SUBSCRIBE yet
+    RedezBLFRefreshOutcomeNeedsRecreate, ///< Subscription terminated or doesn't exist
+    RedezBLFRefreshOutcomeBusy,          ///< Couldn't get the lock (a PJSIP thread is busy with it); skipped this time
+    RedezBLFRefreshOutcomeFailed         ///< Couldn't send SUBSCRIBE
 };
 
 @interface RedezPjsua ()
 @property (nonatomic) BOOL started;
 @property (nonatomic) pjsua_acc_id accountId;
 @property (nonatomic) pjsua_transport_id tcpTransport;
-/// 被靜音的通話（pjsua call id）；媒體重新協商後仍需維持靜音。
+/// Muted calls (pjsua call ids); they must stay muted after media is renegotiated.
 @property (nonatomic, strong) NSMutableSet<NSNumber *> *mutedCalls;
-// NAT 設定
+// NAT settings
 @property (nonatomic, copy, nullable) NSString *stunServer;
 @property (nonatomic) BOOL iceEnabled;
 @property (nonatomic) BOOL rewriteContact;
 @property (nonatomic) NSInteger keepAliveSeconds;
-/// 準備 SIP UDP 傳輸（含 STUN 解析）的序列佇列；下列四個屬性只在此佇列上存取（start 時除外）。
+/// Serial queue that prepares the SIP UDP transport (including STUN resolution); the next four properties are only accessed on this queue (except in start).
 @property (nonatomic, strong) dispatch_queue_t natQueue;
 @property (atomic) pjsua_transport_id udpTransport;
-/// 啟動時建立的基本 UDP 傳輸（不使用 STUN）；pjsua 要求 id 0 一直存在，永不關閉。
+/// The basic UDP transport created at startup (no STUN); pjsua requires id 0 to always exist, so it is never closed.
 @property (atomic) pjsua_transport_id baseUDPTransport;
-/// 目前 UDP 傳輸建立時使用且可用的 STUN 伺服器；nil 代表未使用 STUN。
+/// The working STUN server used when the current UDP transport was created; nil means no STUN.
 @property (nonatomic, copy, nullable) NSString *transportSTUNServer;
 @property (nonatomic) BOOL transportSTUNUsable;
-/// 註冊世代與是否有尚未完成的註冊（只在主執行緒存取）。
+/// Registration generation, and whether a registration is still pending (main thread only).
 @property (nonatomic) NSUInteger registrationGeneration;
 @property (nonatomic) BOOL registrationPending;
-// 分機狀態（BLF），只在主執行緒存取
-/// 想要訂閱的 URI（保留順序）
+// Extension status (BLF), main thread only
+/// URIs we want to subscribe to (order preserved)
 @property (nonatomic, copy) NSArray<NSString *> *blfTargets;
-/// 已建立的 pjsua buddy：URI → buddy id
+/// Existing pjsua buddies: URI → buddy id
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *blfBuddies;
-/// 這些 buddy 所屬的 pjsua 帳號
+/// The pjsua account these buddies belong to
 @property (nonatomic) pjsua_acc_id blfAccountId;
-/// 網路變更後，等下一次註冊成功時重建所有訂閱（舊訂閱的 Via/Contact 已失效）
+/// After a network change, rebuild all subscriptions at the next successful registration (the old ones' Via/Contact are no longer valid)
 @property (nonatomic) BOOL blfNeedsRebuild;
-/// 每個 URI 最後一次送出 SUBSCRIBE 的時間（定期更新用）
+/// When a SUBSCRIBE was last sent for each URI (for periodic refresh)
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSDate *> *blfLastSent;
-/// 連續幾次更新時仍在等第一次 SUBSCRIBE 的回應
+/// Number of refreshes in a row that found the first SUBSCRIBE still unanswered
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *blfPendingTicks;
 @end
 
@@ -187,7 +186,7 @@ typedef NS_ENUM(NSInteger, RedezBLFRefreshOutcome) {
     @synchronized (self.mutedCalls) { return [self.mutedCalls containsObject:@(callId)]; }
 }
 
-// MARK: 啟動
+// MARK: Startup
 
 - (BOOL)startWithUserAgent:(NSString *)userAgent error:(NSError **)error {
     if (self.started) return YES;
@@ -206,22 +205,22 @@ typedef NS_ENUM(NSInteger, RedezBLFRefreshOutcome) {
     cfg.cb.on_call_state = &RedezOnCallState;
     cfg.cb.on_call_media_state = &RedezOnCallMediaState;
     cfg.cb.on_pager2 = &RedezOnPager2;
-    cfg.cb.on_pager_status = &RedezOnPagerStatus;   // 送出訊息的結果（PBX 回 2xx 或錯誤）
-    cfg.cb.on_buddy_dlg_event_state = &RedezOnBuddyDlgEventState;   // BLF（RFC 4235 dialog 事件）
-    cfg.cb.on_mwi_info = &RedezOnMWIInfo;           // 語音信箱留言通知（RFC 3842 message-summary）
+    cfg.cb.on_pager_status = &RedezOnPagerStatus;   // Result of a message we sent (2xx or an error from the PBX)
+    cfg.cb.on_buddy_dlg_event_state = &RedezOnBuddyDlgEventState;   // BLF (RFC 4235 dialog events)
+    cfg.cb.on_mwi_info = &RedezOnMWIInfo;           // Voicemail notifications (RFC 3842 message-summary)
     cfg.cb.on_mwi_state = &RedezOnMWIState;
-    cfg.enable_unsolicited_mwi = PJ_TRUE;         // 接受 PBX 主動送來的 NOTIFY（chan_sip mailbox= 設定）
-    cfg.stun_srv_cnt = 0;                 // 預設不用 STUN；由 configureNAT 動態設定
-    cfg.stun_ignore_failure = PJ_TRUE;    // STUN 失敗時仍可繼續註冊（改用本機位址）
+    cfg.enable_unsolicited_mwi = PJ_TRUE;         // Accept NOTIFYs the PBX sends on its own (chan_sip mailbox= setting)
+    cfg.stun_srv_cnt = 0;                 // No STUN by default; configureNAT sets it at runtime
+    cfg.stun_ignore_failure = PJ_TRUE;    // Registration can continue if STUN fails (using the local address)
     cfg.stun_try_ipv6 = PJ_FALSE;
-    cfg.use_srtp = PJMEDIA_SRTP_DISABLED; // 舊 Asterisk chan_sip 不支援 SRTP
+    cfg.use_srtp = PJMEDIA_SRTP_DISABLED; // Older Asterisk chan_sip doesn't support SRTP
     cfg.max_calls = 4;
 
     pjsua_logging_config log;
     pjsua_logging_config_default(&log);
     log.level = 4;
 #if DEBUG
-    // DEBUG 版：完整 SIP 封包（REGISTER/INVITE 與回應）輸出到 Xcode 主控台，方便排查 408 等問題
+    // DEBUG builds: print full SIP packets (REGISTER/INVITE and responses) to the Xcode console to help track down problems such as 408
     log.console_level = 4;
     log.msg_logging = PJ_TRUE;
 #else
@@ -231,13 +230,13 @@ typedef NS_ENUM(NSInteger, RedezBLFRefreshOutcome) {
 
     pjsua_media_config media;
     pjsua_media_config_default(&media);
-    media.enable_ice = PJ_FALSE;          // 不用 ICE
-    media.no_vad = PJ_TRUE;               // 關閉靜音偵測，避免舊 PBX 收到斷續 RTP
-    media.clock_rate = 16000;             // 支援 G.722 寬頻
+    media.enable_ice = PJ_FALSE;          // No ICE
+    media.no_vad = PJ_TRUE;               // Turn off silence detection so older PBXs don't receive choppy RTP
+    media.clock_rate = 16000;             // Support G.722 wideband
 
-    // 舊 Asterisk chan_sip 多半沒開 TCP（tcpenable=no）：
-    // 關閉「UDP 請求超過 1300 bytes 自動改走 TCP」（RFC 3261 18.1.1），
-    // 否則帶 SDP 的 INVITE 可能被改送到 PBX 的 TCP 5060 而收不到回應（408）。
+    // Older Asterisk chan_sip mostly has TCP off (tcpenable=no):
+    // disable the automatic switch to TCP for UDP requests over 1300 bytes (RFC 3261 18.1.1),
+    // or an INVITE with SDP may go to the PBX's TCP port 5060 and never get a response (408).
     pjsip_cfg()->endpt.disable_tcp_switch = PJ_TRUE;
 
     status = pjsua_init(&cfg, &log, &media);
@@ -247,10 +246,10 @@ typedef NS_ENUM(NSInteger, RedezBLFRefreshOutcome) {
         return NO;
     }
 
-    // 傳輸層：UDP 與 TCP；TLS 尚未支援（需要 OpenSSL）。
+    // Transports: UDP and TCP; TLS isn't supported yet (needs OpenSSL).
     pjsua_transport_config tcfg;
     pjsua_transport_config_default(&tcfg);
-    tcfg.port = 0;                        // 由系統挑選本機連接埠
+    tcfg.port = 0;                        // Let the system pick the local port
     pjsua_transport_id udp = PJSUA_INVALID_ID, tcp = PJSUA_INVALID_ID;
     status = pjsua_transport_create(PJSIP_TRANSPORT_UDP, &tcfg, &udp);
     if (status != PJ_SUCCESS) {
@@ -271,7 +270,7 @@ typedef NS_ENUM(NSInteger, RedezBLFRefreshOutcome) {
         return NO;
     }
 
-    // 音訊裝置交由 CallKit 控制：先不開，等 didActivate 再開。
+    // CallKit controls the sound device: keep it closed until didActivate.
     pjsua_set_no_snd_dev();
     [self configureCodecs];
 
@@ -282,7 +281,7 @@ typedef NS_ENUM(NSInteger, RedezBLFRefreshOutcome) {
     return YES;
 }
 
-/// 舊版 Asterisk（chan_sip）相容：只開 PCMU、PCMA、G.722、GSM，依此優先順序。
+/// Compatibility with older Asterisk (chan_sip): enable only PCMU, PCMA, G.722 and GSM, in that order of priority.
 - (void)configureCodecs {
     pjsua_codec_info codecs[64];
     unsigned count = PJ_ARRAY_SIZE(codecs);
@@ -312,23 +311,23 @@ typedef NS_ENUM(NSInteger, RedezBLFRefreshOutcome) {
     self.keepAliveSeconds = MAX(0, keepAlive);
 }
 
-/// pjsua_resolve_stun_servers 要求一定要有回呼；結果改看函式回傳值，這裡不需處理。
+/// pjsua_resolve_stun_servers requires a callback; we use the function's return value instead, so there's nothing to do here.
 static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
     PJ_UNUSED_ARG(result);
 }
 
-/// 依 STUN 設定準備 SIP UDP 傳輸，回傳 STUN 是否可用。只在 natQueue 上執行（可能阻塞數秒）。
+/// Prepares the SIP UDP transport per the STUN setting and returns whether STUN is usable. Runs only on natQueue (may block for several seconds).
 ///
-/// pjsua 只在「建立 UDP 傳輸」時用 STUN 取得對外位址，所以 STUN 設定改變後必須另建 UDP 傳輸。
-/// TCP 傳輸在 pjsua 2.17 不使用 STUN（只看 public_addr），不需重建。
+/// pjsua only uses STUN to find the public address when it creates a UDP transport, so a changed STUN setting requires a new UDP transport.
+/// In pjsua 2.17 the TCP transport doesn't use STUN (only public_addr), so it doesn't need rebuilding.
 ///
-/// 重要：啟動時建立的 UDP 傳輸（baseUDPTransport，pjsua id 0）絕對不能關閉——
-/// pjsua_acc_add 會檢查 tpdata[0] 是否存在，關掉後會觸發 assert 直接閃退
-/// （這正是「設定 STUN 後閃退」的原因）。
-/// 因此：
-///   - 未啟用 STUN、或 STUN 無法使用：一律使用基本傳輸 id 0（pjsua 一般行為，不指定 public_addr）。
-///     基本傳輸建立時 pjsua 尚未設定任何 STUN 伺服器，所以它的位址就是本機 IP。
-///   - STUN 可用：另建一個「STUN UDP 傳輸」；STUN 設定再變更時只關閉這個額外傳輸。
+/// Important: never close the UDP transport created at startup (baseUDPTransport, pjsua id 0).
+/// pjsua_acc_add checks that tpdata[0] exists, and closing it triggers an assert that crashes the app
+/// (this was the cause of the "crash after setting STUN" bug).
+/// Therefore:
+///   - STUN off or unusable: always use the basic transport, id 0 (normal pjsua behavior, no public_addr).
+///     pjsua has no STUN server configured when the basic transport is created, so its address is the local IP.
+///   - STUN usable: create a separate "STUN UDP transport"; when the STUN setting changes again, close only that extra one.
 - (BOOL)prepareUDPTransportForSTUN:(nullable NSString *)wanted {
     NSString *current = self.transportSTUNServer;
     BOOL same = (wanted == nil && current == nil) || [wanted isEqualToString:current];
@@ -336,7 +335,7 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
         return self.transportSTUNUsable;
     }
     if (pjsua_call_get_count() > 0) {
-        // 通話中切換傳輸會中斷通話：沿用目前傳輸，下次註冊再套用
+        // Switching transports would drop the active call: keep the current one and apply the change at the next registration
         PJ_LOG(3, (THIS_FILE, "通話中，暫不套用新的 STUN 設定"));
         return self.transportSTUNUsable;
     }
@@ -347,10 +346,10 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
         char buf[256];
         strlcpy(buf, wanted.UTF8String, sizeof(buf));
         pj_str_t srv = pj_str(buf);
-        // 先自行解析並測試 STUN 伺服器：pjsua 設了 stun_ignore_failure 後，失敗也會回傳成功
+        // Resolve and test the STUN server ourselves first: with stun_ignore_failure set, pjsua reports success even on failure
         pj_status_t status = pjsua_resolve_stun_servers(1, &srv, PJ_TRUE, NULL, &RedezIgnoreSTUNResult);
         if (status == PJ_SUCCESS) {
-            // pjsua_update_stun_servers 會以 pj_strdup 複製字串，buf 用區域變數即可
+            // pjsua_update_stun_servers copies the string with pj_strdup, so a local buf is fine
             status = pjsua_update_stun_servers(1, &srv, PJ_TRUE);
         }
         if (status == PJ_SUCCESS) {
@@ -367,21 +366,21 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
     }
     if (!usable) newId = self.baseUDPTransport;
 
-    // 關閉舊的「STUN UDP 傳輸」（只關額外建立的，基本傳輸 id 0 永遠保留）。
-    // 非強制關閉：剛送出的登出 REGISTER 仍可用舊傳輸送完。
+    // Close the old "STUN UDP transport" (only the extra one; the basic transport, id 0, always stays).
+    // Not forced: a sign-out REGISTER that was just sent can still finish on the old transport.
     pjsua_transport_id oldId = self.udpTransport;
     if (oldId != PJSUA_INVALID_ID && oldId != self.baseUDPTransport && oldId != newId) {
         pjsua_transport_close(oldId, PJ_FALSE);
     }
     self.udpTransport = newId;
-    // 失敗時記為 nil：下次註冊會重試同一個 STUN 伺服器
+    // Set to nil on failure, so the next registration tries the same STUN server again
     self.transportSTUNServer = usable ? wanted : nil;
     self.transportSTUNUsable = usable;
     PJ_LOG(3, (THIS_FILE, "SIP UDP 傳輸 id=%d（STUN：%s）", newId, usable ? "使用" : "不使用"));
     return usable;
 }
 
-// MARK: 註冊
+// MARK: Registration
 
 - (BOOL)hasAccount {
     return self.accountId != PJSUA_INVALID_ID || self.registrationPending;
@@ -399,18 +398,18 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
         return NO;
     }
     if (transport != RedezPjsuaTransportUDP && transport != RedezPjsuaTransportTCP) {
-        // TODO: TLS 需要以 OpenSSL 重新建置 PJSIP 後再開啟。
+        // TODO: Enable TLS after rebuilding PJSIP with OpenSSL.
         if (error) *error = RedezSimpleError(2, RedezTr(@"尚未支援 TLS，請改用 UDP 或 TCP", @"TLS is not supported yet; use UDP or TCP"));
         return NO;
     }
     RedezRegisterThread();
 
-    [self unregister];   // 也會讓尚未完成的舊註冊失效
+    [self unregister];   // Also invalidates any older registration still in progress
     NSUInteger generation = self.registrationGeneration;
     self.registrationPending = YES;
 
-    // 在背景佇列準備 UDP 傳輸（STUN 解析可能阻塞數秒），完成後回主執行緒新增帳號。
-    // 新增帳號的錯誤改由 delegate 的註冊狀態回報（code 0）。
+    // Prepare the UDP transport on a background queue (STUN resolution may block for several seconds), then add the account on the main thread.
+    // Errors from adding the account are reported through the delegate's registration state (code 0).
     NSString *wanted = self.stunServer;
     NSString *identityCopy = [identity copy], *registrarCopy = [registrar copy];
     NSString *proxyCopy = [proxy copy], *authCopy = [authUser copy], *passwordCopy = [password copy];
@@ -419,7 +418,7 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
         BOOL stunUsable = [self prepareUDPTransportForSTUN:wanted];
         pjsua_transport_id udp = self.udpTransport;
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (generation != self.registrationGeneration) return;   // 已有較新的註冊或已登出
+            if (generation != self.registrationGeneration) return;   // A newer registration has started, or we've signed out
             self.registrationPending = NO;
             pjsua_transport_id tid = (transport == RedezPjsuaTransportUDP) ? udp : self.tcpTransport;
             NSError *addError = nil;
@@ -436,7 +435,7 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
     return YES;
 }
 
-/// 實際新增 pjsua 帳號（主執行緒）。
+/// Actually adds the pjsua account (main thread).
 - (BOOL)addAccountWithIdentity:(NSString *)identity
                      registrar:(NSString *)registrar
                          proxy:(nullable NSString *)proxy
@@ -455,10 +454,10 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
     pjsua_acc_config_default(&acc);
     acc.id = RedezPjStr(identity);
     acc.reg_uri = RedezPjStr(registrar);
-    // 待機穩定性：較短的註冊有效期與快速重試，避免 PBX 端註冊過期而回「分機不存在」
-    acc.reg_timeout = 120;                 // 每 2 分鐘內更新一次註冊（Asterisk minexpiry 預設 60）
-    acc.reg_retry_interval = 30;           // 註冊失敗後每 30 秒重試（pjsua 預設 300 秒太久）
-    acc.reg_first_retry_interval = 5;      // 第一次重試只等 5 秒
+    // Standby reliability: a shorter registration lifetime and quick retries, so the registration doesn't expire on the PBX and cause "extension not found"
+    acc.reg_timeout = 120;                 // Refresh the registration within every 2 minutes (Asterisk minexpiry is 60 by default)
+    acc.reg_retry_interval = 30;           // Retry every 30 seconds after a failed registration (pjsua's default of 300 seconds is too long)
+    acc.reg_first_retry_interval = 5;      // Wait only 5 seconds before the first retry
     acc.reg_retry_random_interval = 5;
     acc.drop_calls_on_reg_fail = PJ_FALSE;
     acc.transport_id = tid;
@@ -472,7 +471,7 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
         acc.proxy_cnt = 1;
         acc.proxy[0] = RedezPjStr(proxy);
     }
-    // NAT 穿透：STUN 只在伺服器確實可用時啟用（避免沿用 pjsua 內殘留的舊伺服器）
+    // NAT traversal: use STUN only when the server really works (avoids reusing an old server left in pjsua)
     BOOL useStun = stunUsable && self.stunServer.length > 0;
     acc.sip_stun_use = useStun ? PJSUA_STUN_USE_DEFAULT : PJSUA_STUN_USE_DISABLED;
     acc.media_stun_use = useStun ? PJSUA_STUN_USE_DEFAULT : PJSUA_STUN_USE_DISABLED;
@@ -480,7 +479,7 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
     acc.allow_via_rewrite = self.rewriteContact ? PJ_TRUE : PJ_FALSE;
     acc.allow_sdp_nat_rewrite = self.rewriteContact ? PJ_TRUE : PJ_FALSE;
     acc.ka_interval = (unsigned)self.keepAliveSeconds;
-    // ICE 預設關閉（舊 Asterisk 不支援）；SRTP、RTCP-mux 一律關閉
+    // ICE is off by default (older Asterisk doesn't support it); SRTP and RTCP-mux are always off
     acc.ice_cfg_use = PJSUA_ICE_CONFIG_USE_CUSTOM;
     pjsua_media_config mediaDefaults;
     pjsua_media_config_default(&mediaDefaults);
@@ -488,12 +487,12 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
     acc.ice_cfg.enable_ice = self.iceEnabled ? PJ_TRUE : PJ_FALSE;
     acc.use_srtp = PJMEDIA_SRTP_DISABLED;
     acc.enable_rtcp_mux = PJ_FALSE;
-    // 語音信箱：註冊成功後自動送出 SUBSCRIBE（Event: message-summary），每次註冊更新時若已終止會重建
+    // Voicemail: SUBSCRIBE (Event: message-summary) is sent automatically after registering, and recreated on each registration refresh if it was terminated
     acc.mwi_enabled = PJ_TRUE;
     acc.mwi_expires = RedezMWIExpires;
 
     pjsua_acc_id accId = PJSUA_INVALID_ID;
-    pj_status_t status = pjsua_acc_add(&acc, PJ_TRUE, &accId);  // pjsua 會複製設定內容
+    pj_status_t status = pjsua_acc_add(&acc, PJ_TRUE, &accId);  // pjsua copies the settings
     if (status != PJ_SUCCESS) {
         if (error) *error = RedezError(status, RedezTr(@"新增帳號失敗", @"Failed to add account"));
         return NO;
@@ -503,17 +502,17 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
 }
 
 - (void)unregister {
-    self.registrationGeneration += 1;   // 取消尚在背景準備中的註冊
+    self.registrationGeneration += 1;   // Cancel any registration still being prepared in the background
     self.registrationPending = NO;
     if (!self.started || self.accountId == PJSUA_INVALID_ID) return;
     RedezRegisterThread();
-    // BLF buddy 綁定帳號：必須在刪除帳號之前移除（會送出 Expires: 0 的 SUBSCRIBE 取消訂閱）
+    // BLF buddies are tied to the account: remove them before deleting it (this sends SUBSCRIBE with Expires: 0 to unsubscribe)
     [self removeAllBLF];
-    pjsua_acc_del(self.accountId);   // 會自動送出 expires=0 的 REGISTER
+    pjsua_acc_del(self.accountId);   // Automatically sends REGISTER with expires=0
     self.accountId = PJSUA_INVALID_ID;
 }
 
-// MARK: 註冊維護
+// MARK: Registration upkeep
 
 - (void)refreshRegistration {
     if (!self.started || self.accountId == PJSUA_INVALID_ID || self.registrationPending) return;
@@ -528,7 +527,7 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
 - (void)handleNetworkChange {
     if (!self.started || self.accountId == PJSUA_INVALID_ID || self.registrationPending) return;
     RedezRegisterThread();
-    // 網路已變更：舊的 BLF 訂閱（dialog 的 Via/Contact/傳輸）不再可靠，註冊成功後重建
+    // The network changed: old BLF subscriptions (the dialog's Via/Contact/transport) are no longer reliable, so rebuild them after registering
     if (self.blfBuddies.count > 0) self.blfNeedsRebuild = YES;
     pjsua_ip_change_param param;
     pjsua_ip_change_param_default(&param);
@@ -547,7 +546,7 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
     return info.status / 100 == 2 && info.expires > 0;
 }
 
-// MARK: 分機狀態（BLF）
+// MARK: Extension status (BLF)
 
 - (void)setBLFTargets:(NSArray<NSString *> *)uris {
     NSMutableArray<NSString *> *unique = [NSMutableArray array];
@@ -561,10 +560,10 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
     [self syncBLF];
 }
 
-/// 讓 pjsua buddy 與 blfTargets 一致（主執行緒）。只在帳號已註冊時建立訂閱。
+/// Makes the pjsua buddies match blfTargets (main thread). Subscriptions are only created when the account is registered.
 - (void)syncBLF {
     if (!self.started || self.registrationPending || self.accountId == PJSUA_INVALID_ID) return;
-    if (!self.isRegistered) return;   // 等 RedezOnRegState2 收到 2xx 後再呼叫
+    if (!self.isRegistered) return;   // Called again from RedezOnRegState2 after a 2xx
     RedezRegisterThread();
 
     if (self.blfAccountId != self.accountId || self.blfNeedsRebuild) {
@@ -578,7 +577,7 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
         self.blfAccountId = self.accountId;
     }
 
-    // 移除已不在清單中的訂閱
+    // Remove subscriptions that are no longer in the list
     for (NSString *uri in self.blfBuddies.allKeys) {
         if (![self.blfTargets containsObject:uri]) {
             pjsua_buddy_del((pjsua_buddy_id)self.blfBuddies[uri].intValue);
@@ -587,20 +586,20 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
             [self.blfPendingTicks removeObjectForKey:uri];
         }
     }
-    // 新增尚未訂閱的分機
+    // Add extensions that aren't subscribed yet
     for (NSString *uri in self.blfTargets) {
         if (self.blfBuddies[uri] != nil) continue;
         [self addBLFBuddy:uri];
     }
 }
 
-/// 建立一個 dialog 事件訂閱（會立即送出 SUBSCRIBE）。失敗時以「訂閱終止」回報給 UI。
+/// Creates one dialog event subscription (sends SUBSCRIBE right away). Failures are reported to the UI as "subscription terminated".
 - (BOOL)addBLFBuddy:(NSString *)uri {
     pjsua_buddy_config cfg;
     pjsua_buddy_config_default(&cfg);
-    cfg.uri = RedezPjStr(uri);                 // pjsua_buddy_add 會複製字串
-    cfg.subscribe = PJ_FALSE;                // 不用 presence（PIDF）
-    cfg.subscribe_dlg_event = PJ_TRUE;       // 改用 dialog 事件：Asterisk hint 會回報響鈴／通話中
+    cfg.uri = RedezPjStr(uri);                 // pjsua_buddy_add copies the string
+    cfg.subscribe = PJ_FALSE;                // Don't use presence (PIDF)
+    cfg.subscribe_dlg_event = PJ_TRUE;       // Use dialog events instead: Asterisk hints report ringing / on a call
     cfg.acc_id = self.accountId;
     pjsua_buddy_id bid = PJSUA_INVALID_ID;
     pj_status_t status = pjsua_buddy_add(&cfg, &bid);
@@ -643,14 +642,14 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
         return;
     }
     for (NSNumber *bid in self.blfBuddies.allValues) {
-        // 訂閱仍有效時 pjsua 不會重送；已終止時立即重新訂閱
+        // pjsua won't resend for an active subscription; a terminated one is resubscribed right away
         pjsua_buddy_update_dlg_event((pjsua_buddy_id)bid.intValue);
     }
 }
 
-/// 在原 dialog 內更新一個 buddy 的 dialog 事件訂閱。
-/// 鎖的取得方式仿照 pjsua 內部的 lock_buddy()：先 try-lock PJSUA，再 try-lock dialog，
-/// 取不到就放開重試，避免與持有 dialog 鎖、正在等 PJSUA 鎖的 PJSIP 執行緒互相等待。
+/// Refreshes one buddy's dialog event subscription in its existing dialog.
+/// Locks the same way as pjsua's internal lock_buddy(): try-lock PJSUA first, then try-lock the dialog,
+/// and release and retry if that fails, to avoid a deadlock with a PJSIP thread that holds the dialog lock and is waiting for the PJSUA lock.
 static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int *termCode) {
     *termCode = 0;
     if (!pjsua_buddy_is_valid(bid)) return RedezBLFRefreshOutcomeNeedsRecreate;
@@ -673,7 +672,7 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
 
         RedezBLFRefreshOutcome outcome;
         if (buddy->sub != sub) {
-            outcome = RedezBLFRefreshOutcomeBusy;   // 拿鎖期間訂閱被換掉，下次再說
+            outcome = RedezBLFRefreshOutcomeBusy;   // The subscription was replaced while we were getting the lock; leave it for next time
         } else {
             switch (pjsip_evsub_get_state(sub)) {
                 case PJSIP_EVSUB_STATE_ACCEPTED:
@@ -691,7 +690,7 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
                 case PJSIP_EVSUB_STATE_TERMINATED:
                     outcome = RedezBLFRefreshOutcomeNeedsRecreate;
                     break;
-                default:   // NULL / SENT：第一次 SUBSCRIBE 還在等回應
+                default:   // NULL / SENT: the first SUBSCRIBE is still waiting for a response
                     outcome = RedezBLFRefreshOutcomePending;
                     break;
             }
@@ -709,7 +708,7 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
     if (!self.isRegistered) return result;
     RedezRegisterThread();
 
-    // 帳號／網路已變更，或有分機還沒建立訂閱：先同步（新建立的訂閱本身就會帶回 NOTIFY）
+    // The account or network changed, or some extensions aren't subscribed yet: sync first (new subscriptions bring a NOTIFY anyway)
     if (self.blfNeedsRebuild || self.blfAccountId != self.accountId ||
         self.blfBuddies.count != self.blfTargets.count) {
         NSSet *before = [NSSet setWithArray:self.blfBuddies.allKeys];
@@ -724,7 +723,7 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
     NSDate *now = [NSDate date];
     for (NSString *uri in self.blfTargets) {
         NSNumber *bidNumber = self.blfBuddies[uri];
-        if (bidNumber == nil) { [failed addObject:uri]; continue; }   // syncBLF 建立失敗
+        if (bidNumber == nil) { [failed addObject:uri]; continue; }   // syncBLF couldn't create it
         NSDate *last = self.blfLastSent[uri];
         if (last && [now timeIntervalSinceDate:last] < RedezBLFMinResubscribeGap) continue;
 
@@ -741,11 +740,11 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
             case RedezBLFRefreshOutcomePending: {
                 NSInteger ticks = self.blfPendingTicks[uri].integerValue + 1;
                 self.blfPendingTicks[uri] = @(ticks);
-                recreate = ticks >= 2;   // 連續兩次都還在等：PBX 可能沒收到，重新訂閱
+                recreate = ticks >= 2;   // Still waiting twice in a row: the PBX may not have received it, so subscribe again
                 break;
             }
             case RedezBLFRefreshOutcomeNeedsRecreate: {
-                // PBX 明確拒絕（沒有 hint 等）時不要每次都重送，間隔拉長
+                // Explicitly rejected by the PBX (no hint, etc.): use a longer gap instead of resending every time
                 BOOL rejected = termCode == 403 || termCode == 404 || termCode == 489;
                 recreate = !rejected || !last || [now timeIntervalSinceDate:last] >= RedezBLFRejectedRetryGap;
                 break;
@@ -778,17 +777,17 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
     if ([d respondsToSelector:@selector(pjsuaBLFChanged:)]) [d pjsuaBLFChanged:info];
 }
 
-// MARK: 通話
+// MARK: Calls
 
-// MARK: 語音信箱（MWI）
+// MARK: Voicemail (MWI)
 
 - (BOOL)checkVoicemail {
     if (!self.started || self.accountId == PJSUA_INVALID_ID || self.registrationPending) return NO;
     RedezRegisterThread();
     pjsua_acc_info info;
     if (pjsua_acc_get_info(self.accountId, &info) != PJ_SUCCESS || info.status / 100 != 2) return NO;
-    // pjsua 沒有公開「立即更新 MWI」的 API：改變 mwi_expires 後 pjsua_acc_modify 會強制重送 SUBSCRIBE
-    //（訂閱已終止則重建），其他設定不變，不會影響註冊。
+    // pjsua has no public API to refresh MWI right away: after mwi_expires changes, pjsua_acc_modify is forced to resend SUBSCRIBE
+    // (or recreate a terminated subscription). Other settings stay the same, so registration isn't affected.
     pj_pool_t *pool = pjsua_pool_create("redezmwi", 1024, 1024);
     if (!pool) return NO;
     pjsua_acc_config cfg;
@@ -870,7 +869,7 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
     RedezRegisterThread();
     pjsua_conf_port_id slot = pjsua_call_get_conf_port((pjsua_call_id)callId);
     if (slot == PJSUA_INVALID_ID) return;
-    // 會議橋 port 0 為音訊裝置：斷開「麥克風 → 通話」即為靜音
+    // Conference bridge port 0 is the sound device: disconnecting microphone → call mutes the call
     if (muted) pjsua_conf_disconnect(0, slot);
     else pjsua_conf_connect(0, slot);
 }
@@ -923,13 +922,13 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
 
 @end
 
-// MARK: - 回呼實作
+// MARK: - Callback implementations
 
 static void RedezOnRegState2(pjsua_acc_id acc_id, pjsua_reg_info *info) {
-    // 取消註冊（expires=0）的結果不回報給 UI：
-    // 來源只有 pjsua_acc_del（重新註冊／登出，PjsipSIPEngine 已自行回報）與
-    // pjsua_handle_ip_change（網路變更時先取消再重新註冊）。
-    // 若回報成「已登出」，待機檢查會誤判而重新註冊，又觸發新的取消註冊，形成循環。
+    // Don't report the result of unregistering (expires=0) to the UI:
+    // it only comes from pjsua_acc_del (re-registering or signing out, which PjsipSIPEngine already reports itself) and
+    // pjsua_handle_ip_change (which unregisters and then registers again when the network changes).
+    // If it were reported as "signed out", the standby check would wrongly register again, triggering another unregister in an endless loop.
     if (!info->renew) {
         PJ_LOG(4, (THIS_FILE, "帳號 %d 取消註冊結果：%d（不回報）", acc_id,
                    info->cbparam ? info->cbparam->code : 0));
@@ -946,12 +945,12 @@ static void RedezOnRegState2(pjsua_acc_id acc_id, pjsua_reg_info *info) {
     }
     RedezPjsua *s = RedezPjsua.shared;
     dispatch_async(dispatch_get_main_queue(), ^{
-        // 已被刪除的舊帳號（或正在準備新帳號時）遲到的回呼：忽略
+        // Late callback for an account that was deleted (or while a new one is being prepared): ignore
         if (s.registrationPending || acc_id != s.accountId) return;
         [s notify:^(id<RedezPjsuaDelegate> d) {
             [d pjsuaRegistrationChangedWithCode:code reason:reason expires:expires];
         }];
-        // 註冊成功後才建立（或於網路變更後重建）BLF 訂閱
+        // Create BLF subscriptions (or rebuild them after a network change) only once registered
         if (code / 100 == 2 && expires > 0) [s syncBLF];
     });
 }
@@ -959,7 +958,7 @@ static void RedezOnRegState2(pjsua_acc_id acc_id, pjsua_reg_info *info) {
 static void RedezOnIncomingCall(pjsua_acc_id acc_id, pjsua_call_id call_id, pjsip_rx_data *rdata) {
     PJ_UNUSED_ARG(acc_id);
     PJ_UNUSED_ARG(rdata);
-    // UI 一次只處理一通電話：已有通話時回 486 Busy Here
+    // The UI handles one call at a time: answer 486 Busy Here if there's already a call
     if (pjsua_call_get_count() > 1) {
         pjsua_call_answer(call_id, 486, NULL, NULL);
         return;
@@ -971,7 +970,7 @@ static void RedezOnIncomingCall(pjsua_acc_id acc_id, pjsua_call_id call_id, pjsi
         [d pjsuaCall:call_id changedPhase:RedezPjsuaCallPhaseIncoming
               remote:remote lastCode:0 lastReason:@""];
     }];
-    pjsua_call_answer(call_id, 180, NULL, NULL);   // 回 180 Ringing
+    pjsua_call_answer(call_id, 180, NULL, NULL);   // Answer 180 Ringing
 }
 
 static void RedezOnCallState(pjsua_call_id call_id, pjsip_event *e) {
@@ -996,8 +995,8 @@ static void RedezOnCallState(pjsua_call_id call_id, pjsip_event *e) {
     NSString *reason = RedezString(&ci.last_status_text);
     NSInteger code = ci.last_status;
     if (phase == RedezPjsuaCallPhaseDisconnected && code == PJSIP_SC_REQUEST_TIMEOUT) {
-        // 區分 408 來源：本機計時器逾時（PBX 完全沒回應，多半是位址/傳輸問題），
-        // 或 PBX 主動回 408（多半是被叫分機沒回應）。
+        // Tell the two kinds of 408 apart: a local timer expired (no response from the PBX at all, usually an address or transport problem),
+        // or the PBX itself answered 408 (usually the called extension didn't respond).
         BOOL localTimeout = (e != NULL && e->type == PJSIP_EVENT_TSX_STATE &&
                              e->body.tsx_state.type == PJSIP_EVENT_TIMER);
         reason = [reason stringByAppendingString:
@@ -1017,7 +1016,7 @@ static void RedezOnCallMediaState(pjsua_call_id call_id) {
     BOOL held;
     switch (ci.media_status) {
         case PJSUA_CALL_MEDIA_ACTIVE:
-            // 接上會議橋：通話 → 喇叭；未靜音時 麥克風 → 通話
+            // Connect to the conference bridge: call → speaker, and microphone → call unless muted
             if (ci.conf_slot != PJSUA_INVALID_ID) {
                 pjsua_conf_connect(ci.conf_slot, 0);
                 if (![RedezPjsua.shared isMuted:call_id]) pjsua_conf_connect(0, ci.conf_slot);
@@ -1048,7 +1047,7 @@ static void RedezOnPager2(pjsua_call_id call_id, const pj_str_t *from, const pj_
     }];
 }
 
-/// BLF：dialog 事件訂閱狀態改變（PJSIP 執行緒，持有 dialog lock）。
+/// BLF: dialog event subscription state changed (PJSIP thread, dialog lock held).
 static void RedezOnBuddyDlgEventState(pjsua_buddy_id buddy_id) {
     pjsua_buddy_dlg_event_info info;
     if (pjsua_buddy_get_dlg_event_info(buddy_id, &info) != PJ_SUCCESS) return;
@@ -1065,15 +1064,15 @@ static void RedezOnBuddyDlgEventState(pjsua_buddy_id buddy_id) {
                blf.subscriptionState.UTF8String, blf.dialogState.UTF8String, blf.direction.UTF8String));
     RedezPjsua *s = RedezPjsua.shared;
     dispatch_async(dispatch_get_main_queue(), ^{
-        // 已移除（或 id 已被重複使用）的 buddy 遲到的回呼：忽略
+        // Late callback for a buddy that was removed (or whose id was reused): ignore
         NSNumber *current = s.blfBuddies[blf.uri];
         if (current == nil || current.intValue != buddy_id) return;
         [s notifyBLF:blf];
     });
 }
 
-/// 語音信箱：收到 message-summary NOTIFY（PJSIP 執行緒）。
-/// mwi_info->evsub 為 NULL 代表 PBX 主動送來（unsolicited）。
+/// Voicemail: message-summary NOTIFY received (PJSIP thread).
+/// mwi_info->evsub is NULL when the PBX sent it on its own (unsolicited).
 static void RedezOnMWIInfo(pjsua_acc_id acc_id, pjsua_mwi_info *mwi_info) {
     if (!mwi_info || !mwi_info->rdata || !mwi_info->rdata->msg_info.msg) return;
     pjsip_msg_body *body = mwi_info->rdata->msg_info.msg->body;
@@ -1095,7 +1094,7 @@ static void RedezOnMWIInfo(pjsua_acc_id acc_id, pjsua_mwi_info *mwi_info) {
     });
 }
 
-/// 語音信箱訂閱狀態改變（PJSIP 執行緒，持有 dialog lock）。
+/// Voicemail subscription state changed (PJSIP thread, dialog lock held).
 static void RedezOnMWIState(pjsua_acc_id acc_id, pjsip_evsub *evsub) {
     if (!evsub) return;
     const char *name = pjsip_evsub_get_state_name(evsub);
@@ -1116,7 +1115,7 @@ static void RedezOnMWIState(pjsua_acc_id acc_id, pjsip_evsub *evsub) {
     });
 }
 
-/// 送出的 SIP MESSAGE 收到最終回應（PJSIP 執行緒）。
+/// Final response received for a SIP MESSAGE we sent (PJSIP thread).
 static void RedezOnPagerStatus(pjsua_call_id call_id, const pj_str_t *to, const pj_str_t *body,
                              void *user_data, pjsip_status_code status, const pj_str_t *reason) {
     PJ_UNUSED_ARG(call_id); PJ_UNUSED_ARG(to); PJ_UNUSED_ARG(body);

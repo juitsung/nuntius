@@ -1,4 +1,4 @@
-/* 简体中文权限说明 / Simplified Chinese permission prompts */
+/* Simplified Chinese permission prompts */
 "NSMicrophoneUsageDescription" = "通话时需要使用麦克风。";
 "NSCameraUsageDescription" = "扫描二维码以自动设置分机账号。";
 "NSContactsUsageDescription" = "来电与通话记录显示联系人名称（可在“更多 → iPhone 原生集成”关闭）。";

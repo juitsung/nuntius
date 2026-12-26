@@ -1,6 +1,6 @@
 import Foundation
 
-/// 一通電話在 UI 層的狀態。
+/// State of a call as seen by the UI.
 struct CallInfo: Identifiable, Equatable {
     enum State: Equatable { case outgoing, incoming, ringing, connected, held, ended(String?) }
     let id: UUID
@@ -12,7 +12,7 @@ struct CallInfo: Identifiable, Equatable {
 }
 
 struct SIPTextMessage: Identifiable, Equatable, Codable {
-    /// 送出訊息的狀態（收到的訊息一律為 .sent）
+    /// Status of a sent message (received messages are always .sent)
     enum Status: Equatable, Codable {
         case sending
         case sent
@@ -42,16 +42,16 @@ struct SIPTextMessage: Identifiable, Equatable, Codable {
     }
 }
 
-/// SIP 引擎事件回呼。
+/// SIP engine event callbacks.
 protocol SIPEngineDelegate: AnyObject {
     func engine(_ engine: SIPEngine, registrationChanged state: RegistrationState)
     func engine(_ engine: SIPEngine, callChanged call: CallInfo)
     func engine(_ engine: SIPEngine, didReceive message: SIPTextMessage)
-    /// 分機狀態（BLF）改變；number 為 setBLF 傳入的分機號碼
+    /// Extension status (BLF) changed; number is the extension passed to setBLF
     func engine(_ engine: SIPEngine, blfChanged number: String, state: BLFState)
-    /// 語音信箱（MWI）事件
+    /// Voicemail (MWI) event
     func engine(_ engine: SIPEngine, voicemail event: VoicemailEvent)
-    /// 送出的訊息收到 PBX 回應：error 為 nil 代表 PBX 已接受（2xx）
+    /// The PBX responded to a message we sent: a nil error means it was accepted (2xx)
     func engine(_ engine: SIPEngine, messageID: UUID, deliveredWithError error: String?)
 }
 
@@ -61,8 +61,8 @@ extension SIPEngineDelegate {
     func engine(_ engine: SIPEngine, messageID: UUID, deliveredWithError error: String?) {}
 }
 
-/// 抽象的 SIP 引擎。UI 與 CallKit 只依賴這個協定，
-/// 實作可替換：PjsipSIPEngine（正式，PJSIP/pjsua）、MockSIPEngine（SwiftUI 預覽用）。
+/// Abstract SIP engine. The UI and CallKit depend only on this protocol,
+/// so implementations can be swapped: PjsipSIPEngine (production, PJSIP/pjsua) and MockSIPEngine (SwiftUI previews).
 protocol SIPEngine: AnyObject {
     var delegate: SIPEngineDelegate? { get set }
 
@@ -78,32 +78,32 @@ protocol SIPEngine: AnyObject {
     func setHeld(_ held: Bool, call id: UUID) throws
     func sendDTMF(_ digit: Character, call id: UUID)
 
-    /// CallKit 啟用/停用音訊工作階段時呼叫
+    /// Called when CallKit activates or deactivates the audio session
     func audioSessionActivated(_ active: Bool)
 
-    // MARK: 註冊維護（待機穩定性）
-    /// 立即重新送出 REGISTER
+    // MARK: Registration upkeep (standby reliability)
+    /// Sends REGISTER again right away
     func refreshRegistration()
-    /// 網路變更（Wi‑Fi 切換、IP 改變）
+    /// The network changed (Wi‑Fi switch, new IP)
     func networkChanged()
-    /// 引擎層實際是否仍為已註冊
+    /// Whether the engine is actually still registered
     var isRegistered: Bool { get }
 
-    // MARK: 擴充：SIP MESSAGE（RFC 3428）
+    // MARK: Optional feature: SIP MESSAGE (RFC 3428)
     func sendMessage(_ text: String, to number: String) throws
-    /// 送出訊息並追蹤結果：PBX 回應時以 engine(_:messageID:deliveredWithError:) 回報
+    /// Sends a message and tracks the result: the PBX's response is reported through engine(_:messageID:deliveredWithError:)
     func sendMessage(_ text: String, to number: String, messageID: UUID) throws
 
-    // MARK: 擴充：分機狀態（BLF，RFC 4235 dialog 事件）
-    /// 設定要監看的分機號碼。註冊成功後才會送出 SUBSCRIBE；換帳號、登出時自動取消。
+    // MARK: Optional feature: extension status (BLF, RFC 4235 dialog events)
+    /// Sets the extensions to monitor. SUBSCRIBE is only sent after registering, and canceled automatically on account change or sign-out.
     func setBLF(_ numbers: [String])
-    /// 定期更新分機狀態：對每個訂閱重新送出 SUBSCRIBE（PBX 會回 NOTIFY 帶目前狀態），
-    /// 已終止的訂閱重新建立。尚未註冊時不做任何事。
+    /// Periodic extension status refresh: sends SUBSCRIBE again for each subscription (the PBX answers with a NOTIFY carrying the current state)
+    /// and recreates terminated ones. Does nothing if not registered.
     @discardableResult
     func refreshBLF() -> BLFRefreshReport
 
-    // MARK: 擴充：語音信箱（MWI，RFC 3842 message-summary）
-    /// 立即向 PBX 查詢留言數（重新送出 SUBSCRIBE）。尚未註冊時回傳 false。
+    // MARK: Optional feature: voicemail (MWI, RFC 3842 message-summary)
+    /// Asks the PBX for the message counts right now (sends SUBSCRIBE again). Returns false if not registered.
     @discardableResult
     func checkVoicemail() -> Bool
 }

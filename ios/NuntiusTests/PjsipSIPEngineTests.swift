@@ -2,7 +2,7 @@ import XCTest
 @testable import Nuntius
 
 final class PjsipSIPEngineTests: XCTestCase {
-    /// 從 SIP From/Remote 字串取出分機號碼
+    /// Extracts the extension number from a SIP From/Remote string
     func testUsernameFromSIP() {
         XCTAssertEqual(PjsipSIPEngine.username(fromSIP: "\"王小明\" <sip:1002@pbx.example.com>"), "1002")
         XCTAssertEqual(PjsipSIPEngine.username(fromSIP: "<sip:1003@pbx.lan;transport=tcp>"), "1003")
@@ -11,7 +11,7 @@ final class PjsipSIPEngineTests: XCTestCase {
         XCTAssertEqual(PjsipSIPEngine.username(fromSIP: ""), "未知")
     }
 
-    /// 撥號目的地需帶上非預設連接埠，TCP 帳號加 transport=tcp
+    /// Dial targets must include a non-default port; TCP accounts add transport=tcp
     func testTargetURI() {
         var acc = SIPAccount.labDefault
         XCTAssertEqual(PjsipSIPEngine.targetURI("1002", account: acc), "sip:1002@pbx.example.com")
@@ -24,7 +24,6 @@ final class PjsipSIPEngineTests: XCTestCase {
         XCTAssertEqual(PjsipSIPEngine.targetURI("1002@pbx.lan", account: acc), "sip:1002@pbx.lan")
     }
 
-    /// 帳號身分（MWI SUBSCRIBE 目的地）、語音信箱與 BLF 的 URI 都要帶上連接埠與傳輸協定
     /// Identity (MWI SUBSCRIBE target), voicemail and BLF URIs all carry the port and transport
     func testAccountURIsIncludePortAndTransport() {
         let cases: [(SIPTransport, Int, String)] = [

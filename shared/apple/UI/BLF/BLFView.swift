@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// 分機狀態（BLF）：以燈號顯示其他分機閒置／響鈴／通話中。
-/// 點一下 = 撥打該分機；長按 = 撥號／代接／編輯／刪除。
+/// Extension status (BLF): lamps show whether other extensions are idle, ringing or on a call.
+/// Tap = call the extension; touch and hold = call / pick up / edit / delete.
 struct BLFView: View {
     @EnvironmentObject var phone: PhoneController
     @State private var editing: BLFEditTarget?
@@ -41,7 +41,7 @@ struct BLFView: View {
                         lastUpdatedLine
                         legend
                     }
-                    // 下拉更新：重新送出 SUBSCRIBE，等 PBX 回 NOTIFY
+                    // Pull to refresh: send SUBSCRIBE again and wait for the PBX's NOTIFY
                     .refreshable { await phone.refreshBLFAndWait() }
                 }
             }
@@ -70,12 +70,12 @@ struct BLFView: View {
             .sheet(item: $editing) { target in
                 BLFEditView(target: target)
             }
-            // 開啟分頁、App 回到前景時立即更新一次
+            // Refresh right away when the tab opens or the app returns to the foreground
             .onAppear { phone.refreshBLF(trigger: .appear) }
         }
     }
 
-    /// 「最後更新 HH:mm:ss」與自動更新間隔
+    /// "Last updated HH:mm:ss" and the auto-refresh interval
     private var lastUpdatedLine: some View {
         HStack(spacing: 4) {
             if refreshing { ProgressView().controlSize(.mini) }
@@ -116,7 +116,7 @@ struct BLFView: View {
     }
 }
 
-/// 一個 BLF 按鍵
+/// One BLF key
 private struct BLFKey: View {
     @EnvironmentObject var phone: PhoneController
     let entry: BLFEntry
@@ -172,7 +172,7 @@ private struct BLFKey: View {
     }
 }
 
-/// 燈號：綠＝閒置、紅色閃爍＝響鈴、紅＝通話中、灰＝離線/未知
+/// Lamp: green = idle, blinking red = ringing, red = on a call, gray = offline/unknown
 struct BLFLamp: View {
     let state: BLFState
     var size: CGFloat = 16
@@ -214,7 +214,7 @@ enum BLFEditTarget: Identifiable {
     }
 }
 
-/// 新增／編輯 BLF 分機
+/// Add / edit a BLF extension
 struct BLFEditView: View {
     @EnvironmentObject var phone: PhoneController
     @Environment(\.dismiss) private var dismiss
@@ -266,7 +266,7 @@ struct BLFEditView: View {
     }
 }
 
-/// 更多 → 代接設定
+/// More → Pickup Settings
 struct PickupSettingsView: View {
     @EnvironmentObject var phone: PhoneController
     @State private var settings = PickupSettings.default

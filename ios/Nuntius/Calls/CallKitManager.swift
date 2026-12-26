@@ -3,11 +3,11 @@ import CallKit
 import AVFoundation
 import UIKit
 
-/// 把 SIP 通話接到 iOS 原生通話介面（鎖定畫面接聽、藍牙耳機、電話 App 的「最近通話」）。
+/// Connects SIP calls to the native iOS call UI (answering from the Lock Screen, Bluetooth headsets, Recents in the Phone app).
 ///
-/// 狀態同步原則：App 內的接聽／掛斷／靜音／保留一律透過 CXCallController 送出 CallKit 動作，
-/// 再由 CXProviderDelegate 實際交給 SIP 引擎；這樣不論在 App 內或原生通話畫面操作，
-/// 兩邊都走同一條路徑，畫面永遠一致。
+/// Keeping state in sync: answer, hang up, mute and hold in the app always go out as CallKit actions through CXCallController,
+/// and CXProviderDelegate then passes them to the SIP engine. Whether the user acts in the app or on the native call screen,
+/// both take the same path, so the two always match.
 final class CallKitManager: NSObject, CXProviderDelegate {
     private let provider: CXProvider
     private let controller = CXCallController()
@@ -15,15 +15,15 @@ final class CallKitManager: NSObject, CXProviderDelegate {
 
     init(engine: SIPEngine, includesCallsInRecents: Bool = true) {
         self.engine = engine
-        // 原生通話畫面顯示的 App 名稱取自 CFBundleDisplayName（Nuntius）
+        // The app name on the native call screen comes from CFBundleDisplayName (Nuntius)
         let config = CXProviderConfiguration()
         config.supportsVideo = false
         config.maximumCallGroups = 1
         config.maximumCallsPerCallGroup = 1
         config.supportedHandleTypes = [.phoneNumber, .generic]
-        config.includesCallsInRecents = includesCallsInRecents   // 出現在電話 App 的「最近通話」，可點一下回撥
+        config.includesCallsInRecents = includesCallsInRecents   // Shows up in the Phone app's Recents, where a tap calls back
         config.iconTemplateImageData = Self.iconTemplatePNG()
-        // 鈴聲：App 內沒有附自訂鈴聲檔，使用 iOS 預設鈴聲
+        // Ringtone: the app doesn't bundle a custom one, so the iOS default is used
         if Bundle.main.url(forResource: "Ringtone", withExtension: "caf") != nil {
             config.ringtoneSound = "Ringtone.caf"
         }
@@ -32,10 +32,10 @@ final class CallKitManager: NSObject, CXProviderDelegate {
         provider.setDelegate(self, queue: .main)
     }
 
-    /// 停用（關閉 CallKit 或要以新設定重建時呼叫）
+    /// Shuts down (called when CallKit is turned off or is about to be rebuilt with new settings)
     func invalidate() { provider.invalidate() }
 
-    /// 原生通話畫面左下角的 App 圖示：單色（白色、透明背景）樣板圖，以 SF Symbol 繪製
+    /// App icon at the bottom left of the native call screen: a monochrome template image (white on transparent) drawn from an SF Symbol
     static func iconTemplatePNG() -> Data? {
         let size = CGSize(width: 40, height: 40)
         let symbol = UIImage(systemName: "e.circle.fill",
@@ -54,7 +54,7 @@ final class CallKitManager: NSObject, CXProviderDelegate {
     }
 
     private static func handle(_ number: String) -> CXHandle {
-        // 純數字（含 + * #）視為電話號碼，其他（例如 SIP URI）視為一般代號
+        // Digits only (including + * #) are treated as a phone number; anything else (e.g. a SIP URI) as a generic handle
         let isPhone = !number.isEmpty && number.allSatisfy { $0.isNumber || "+*#".contains($0) }
         return CXHandle(type: isPhone ? .phoneNumber : .generic, value: number)
     }
@@ -71,7 +71,7 @@ final class CallKitManager: NSObject, CXProviderDelegate {
         return update
     }
 
-    // MARK: 由 App 發起（App 內按鈕 → CallKit 動作 → delegate → SIP 引擎）
+    // MARK: Started by the app (in-app button → CallKit action → delegate → SIP engine)
     func startOutgoing(id: UUID, number: String, name: String?) {
         let action = CXStartCallAction(call: id, handle: Self.handle(number))
         action.contactIdentifier = name
@@ -80,7 +80,7 @@ final class CallKitManager: NSObject, CXProviderDelegate {
                 DiagnosticsLog.log("⚠️ CallKit 撥出失敗：\(err.localizedDescription)")
                 return
             }
-            // 原生畫面與「最近通話」顯示對方名稱
+            // Show the other party's name on the native screen and in Recents
             self?.provider.reportCall(with: id, updated: Self.callUpdate(number: number, name: name))
         }
     }
@@ -105,7 +105,7 @@ final class CallKitManager: NSObject, CXProviderDelegate {
         }
     }
 
-    // MARK: 由 SIP 引擎回報
+    // MARK: Reported by the SIP engine
     func reportIncoming(id: UUID, from number: String, name: String?) {
         provider.reportNewIncomingCall(with: id, update: Self.callUpdate(number: number, name: name)) { err in
             if let err { DiagnosticsLog.log("⚠️ CallKit 來電回報失敗：\(err.localizedDescription)") }

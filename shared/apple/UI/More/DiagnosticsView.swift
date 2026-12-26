@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 更多 → 診斷記錄：顯示背景待機、註冊、網路與 App 啟動的記錄，可複製或分享給技術人員。
+/// More → Diagnostics Log: shows background standby, registration, network and app launch entries, which can be copied or shared with support staff.
 struct DiagnosticsView: View {
     @State private var text = ""
     @State private var loaded = false
@@ -54,7 +54,7 @@ struct DiagnosticsView: View {
                 }
                 .accessibilityLabel(tr("分享", "Share"))
                 .disabled(text.isEmpty)
-                // 清除記錄（放在上方工具列；下方工具列會被分頁列遮住看不到）
+                // Clear the log (in the top toolbar, because the tab bar would cover a bottom toolbar)
                 Button(role: .destructive) { confirmClear = true } label: {
                     Image(systemName: "trash")
                 }
@@ -74,7 +74,7 @@ struct DiagnosticsView: View {
         .onAppear { reload() }
     }
 
-    /// 畫面只顯示最後 1500 行（避免超長文字拖慢畫面）；複製與分享仍是完整內容
+    /// Only the last 1500 lines are displayed (very long text slows the screen down); copy and share still use the full log
     private var displayText: String {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         guard lines.count > 1500 else { return text }

@@ -2,20 +2,20 @@ import Foundation
 import UIKit
 import MetricKit
 
-/// 持久化診斷記錄：寫在 Application Support/diagnostics.log 的小型環狀緩衝檔。
+/// Persistent diagnostics log: a small ring-buffer file at Application Support/diagnostics.log.
 ///
-/// 用途：使用者回報「鎖屏後收不到來電」這類只在背景發生的問題時，
-/// 可以從「更多 → 診斷記錄」把記錄分享出來，看出 App 何時進背景、保活是否在跑、
-/// 註冊何時失效、App 是否被系統終止後重新啟動。
+/// Purpose: when a user reports a problem that only happens in the background, such as "no calls after locking the phone",
+/// they can share the log from More → Diagnostics Log. It shows when the app went to the background, whether standby was running,
+/// when the registration was lost, and whether the app was relaunched after the system terminated it.
 ///
-/// • 執行緒安全：所有檔案操作都在自己的序列佇列上進行，任何執行緒都可呼叫 `log`。
-/// • 時間一律使用手機本地時區（台灣為 +0800）。
-/// • 檔案超過上限時只保留後半段，避免無限成長。
-/// • 檔案保護等級設為「首次解鎖後可存取」，鎖屏時仍可寫入。
+/// • Thread safety: all file access happens on its own serial queue, so `log` can be called from any thread.
+/// • Times are always in the phone's local time zone (+0800 in Taiwan).
+/// • When the file exceeds the limit, only the second half is kept so it can't grow forever.
+/// • File protection is "available after first unlock", so it can still be written while the phone is locked.
 final class DiagnosticsLog: @unchecked Sendable {
     static let shared = DiagnosticsLog()
 
-    /// 檔案大小上限（超過時裁成約一半）
+    /// File size limit (trimmed to about half when exceeded)
     private let maxBytes = 512 * 1024
     private let queue = DispatchQueue(label: "Nuntius.diagnostics", qos: .utility)
     private let url: URL
@@ -32,7 +32,7 @@ final class DiagnosticsLog: @unchecked Sendable {
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
     }
 
-    /// 記錄一行（自動加上本地時間）
+    /// Logs one line (the local time is added automatically)
     static func log(_ message: String) { shared.append(message) }
 
     func append(_ message: String) {
@@ -59,11 +59,11 @@ final class DiagnosticsLog: @unchecked Sendable {
             try handle.write(contentsOf: data)
             if Int(end) + data.count > maxBytes { trim() }
         } catch {
-            // 寫入失敗（例如裝置尚未首次解鎖）時忽略，不影響 App 運作
+            // Ignore write failures (e.g. the device hasn't been unlocked since it started); they don't affect the app
         }
     }
 
-    /// 只保留後半段（從完整的一行開始）
+    /// Keeps only the second half (starting at a complete line)
     private func trim() {
         guard let data = try? Data(contentsOf: url), data.count > maxBytes / 2 else { return }
         var tail = data.suffix(maxBytes / 2)
@@ -74,8 +74,8 @@ final class DiagnosticsLog: @unchecked Sendable {
                                                ofItemAtPath: url.path)
     }
 
-    /// 讀取全部內容（給「診斷記錄」畫面）
-    /// completion 在主執行緒（MainActor）呼叫，可直接更新 SwiftUI 狀態
+    /// Reads everything (for the Diagnostics Log screen)
+    /// completion is called on the main thread (MainActor), so it can update SwiftUI state directly
     func readAll(_ completion: @escaping @MainActor @Sendable (String) -> Void) {
         queue.async { [self] in
             let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
@@ -91,14 +91,14 @@ final class DiagnosticsLog: @unchecked Sendable {
     }
 }
 
-// MARK: - App 生命週期與系統事件
+// MARK: - App lifecycle and system events
 
-/// 記錄 App 啟動、上次是否被終止、螢幕鎖定、記憶體警告與 MetricKit 的結束原因統計。
+/// Logs app launches, whether the last run was terminated, screen locks, memory warnings and MetricKit exit statistics.
 @MainActor
 final class AppLifecycleDiagnostics: NSObject, MXMetricManagerSubscriber {
     static let shared = AppLifecycleDiagnostics()
 
-    /// UserDefaults：記錄上次 App 最後所處的狀態，用來判斷「上次是怎麼結束的」
+    /// UserDefaults: the last state the app was in, used to work out how the previous run ended
     private static let lastStateKey = "redez.diag.lastState"
     private var started = false
 
@@ -141,7 +141,7 @@ final class AppLifecycleDiagnostics: NSObject, MXMetricManagerSubscriber {
         MXMetricManager.shared.add(self)
     }
 
-    /// 給 scenePhase 使用：記下目前是前景或背景
+    /// For scenePhase: records whether the app is in the foreground or background
     func markState(_ state: String) {
         UserDefaults.standard.set(state, forKey: Self.lastStateKey)
     }
@@ -154,7 +154,7 @@ final class AppLifecycleDiagnostics: NSObject, MXMetricManagerSubscriber {
     @objc private func locked() { DiagnosticsLog.log("螢幕已鎖定（受保護資料不可用）") }
     @objc private func unlocked() { DiagnosticsLog.log("螢幕已解鎖（受保護資料可用）") }
 
-    // MARK: MetricKit（系統彙整的結束原因與當機/卡頓報告；通常隔天或下次啟動時送達）
+    // MARK: MetricKit (exit reasons and crash/hang reports collected by the system; usually delivered the next day or at the next launch)
     nonisolated func didReceive(_ payloads: [MXMetricPayload]) {
         for p in payloads {
             guard let exits = p.applicationExitMetrics else { continue }

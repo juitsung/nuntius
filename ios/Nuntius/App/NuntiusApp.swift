@@ -7,7 +7,7 @@ struct NuntiusApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
-        // App 被從多工畫面滑掉時，提醒使用者重新開啟（否則收不到來電）
+        // If the user swipes the app away in the app switcher, remind them to reopen it (otherwise calls won't come in)
         TerminationNotifier.shared.start()
     }
 
@@ -15,15 +15,15 @@ struct NuntiusApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(phone)
-                // 從相機 App 或其他 App 開啟 nuntius://provision?... 也能直接設定
+                // Opening nuntius://provision?... from the Camera app or another app also sets up the account
                 .onOpenURL { url in
                     if let p = try? ProvisioningPayload.parse(url.absoluteString) { phone.apply(p) }
                 }
-                // 從 iPhone 電話 App 的「最近通話」或聯絡人點 Nuntius 回撥
+                // Call back by tapping Nuntius in the iPhone Phone app's Recents or in a contact
                 .onContinueUserActivity("INStartCallIntent") { handleCallActivity($0) }
                 .onContinueUserActivity("INStartAudioCallIntent") { handleCallActivity($0) }
         }
-        // 背景待機：進入背景時維持 SIP 註冊，回到前景時停止
+        // Background standby: keep the SIP registration alive in the background, stop when back in the foreground
         .onChange(of: scenePhase) { old, phase in
             DiagnosticsLog.log("畫面狀態：\(Self.label(old)) → \(Self.label(phase))")
             switch phase {
@@ -46,7 +46,7 @@ struct NuntiusApp: App {
         phone.dialFromSystem(number, source: "電話 App 回撥")
     }
 
-    /// 從 INStartCallIntent／INStartAudioCallIntent 取出號碼
+    /// Extracts the number from an INStartCallIntent / INStartAudioCallIntent
     static func handle(from activity: NSUserActivity) -> String? {
         let intent = activity.interaction?.intent
         let person: INPerson?
@@ -79,7 +79,7 @@ struct RootView: View {
                 MainTabView()
             }
         }
-        // 切換語言時重建畫面，立即生效 / Rebuild on language change so it takes effect immediately
+        // Rebuild on language change so it takes effect immediately
         .id(l10n.effectiveLanguage)
         .environment(\.locale, L10n.locale)
         .fullScreenCover(item: Binding(get: { phone.activeCall }, set: { _ in })) { _ in
@@ -94,7 +94,7 @@ struct RootView: View {
 
 struct MainTabView: View {
     @EnvironmentObject var phone: PhoneController
-    // 重建畫面（切換語言）後停在原本的分頁 / Stay on the same tab after a rebuild (language change)
+    // Stay on the same tab after a rebuild (language change)
     private static var lastTab = 0
     @State private var tab = MainTabView.lastTab
 
@@ -103,7 +103,7 @@ struct MainTabView: View {
             DialerView().tabItem { Label(tr("撥號", "Keypad"), systemImage: "circle.grid.3x3.fill") }.tag(0)
             RecentsView().tabItem { Label(tr("通話紀錄", "Recents"), systemImage: "clock") }.tag(1)
             BLFView().tabItem { Label(tr("分機狀態", "Extensions"), systemImage: "square.grid.2x2") }.tag(2)
-            // 「訊息」在「更多 → 擴充功能 → 訊息」（ConversationListView）
+            // Messages live under More → Extensions → Messages (ConversationListView)
             MoreView().tabItem { Label(tr("更多", "More"), systemImage: "ellipsis.circle") }
                 .badge(phone.voicemail.badgeCount + phone.unreadMessageCount)
                 .tag(3)

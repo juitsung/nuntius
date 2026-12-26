@@ -56,7 +56,7 @@ struct DialerView: View {
             DialPad { number += $0 }.padding(.horizontal, 30)
 
             HStack {
-                // 從 iOS 聯絡人選號碼（不需要聯絡人權限）
+                // Pick a number from iOS Contacts (no contacts permission needed)
                 Button { ContactPicker.shared.present { number = $0 } } label: {
                     Image(systemName: "person.crop.circle").font(.title2).frame(width: 78, height: 78)
                 }
@@ -81,7 +81,7 @@ struct DialerView: View {
         .padding(.vertical)
     }
 
-    /// 註冊燈號：已啟用時點一下重新註冊、長按顯示選單；已停用時點一下顯示「啟用註冊」
+    /// Registration indicator: when enabled, tap to register again or touch and hold for a menu; when disabled, a tap offers "Turn On Registration"
     @ViewBuilder
     private var registrationMenu: some View {
         if phone.isRegistrationEnabled {

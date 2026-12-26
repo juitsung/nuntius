@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// 更多 → 帳號 → NAT 穿透：STUN、ICE、rport 與 keep-alive。帳號本身只能用 QR Code 設定。
 /// More → Account → NAT Traversal: STUN, ICE, rport and keep-alive. The account itself is set up by QR code only.
 struct NATSettingsView: View {
     @EnvironmentObject var phone: PhoneController

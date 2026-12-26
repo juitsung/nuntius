@@ -1,7 +1,6 @@
 import SwiftUI
 import AVFoundation
 
-/// 相機掃描 QR Code（AVFoundation）。沒有相機權限時說明如何到「設定」開啟。
 /// Scans a QR code with the camera; explains how to enable access in Settings when it is denied.
 struct QRScannerSheet: View {
     var onCode: (String) -> Void

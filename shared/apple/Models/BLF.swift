@@ -1,10 +1,10 @@
 import Foundation
 
-/// 分機狀態（BLF，Busy Lamp Field）清單中的一個按鍵。
+/// One key in the extension status (BLF, Busy Lamp Field) list.
 struct BLFEntry: Codable, Equatable, Identifiable, Hashable {
     var id: UUID = UUID()
-    var number: String            // 分機號碼，例如 196
-    var label: String?            // 顯示名稱（選填）
+    var number: String            // Extension number, e.g. 196
+    var label: String?            // Display name (optional)
 
     var title: String {
         let l = label?.trimmingCharacters(in: .whitespaces) ?? ""
@@ -17,7 +17,7 @@ struct BLFEntry: Codable, Equatable, Identifiable, Hashable {
         self.label = label
     }
 
-    // 自訂解碼：缺少 id 時自動產生（手寫或外部匯入的資料也能讀）
+    // Custom decoding: generates an id if it's missing (so handwritten or imported data can be read too)
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
@@ -25,8 +25,8 @@ struct BLFEntry: Codable, Equatable, Identifiable, Hashable {
         label = try c.decodeIfPresent(String.self, forKey: .label)
     }
 
-    /// 解析 `196,198` 或 `196:櫃台,198:倉庫` 形式的清單（QR Code 佈建用）。
-    /// 分隔符號可用逗號、分號或空白；重複的號碼只保留第一個。
+    /// Parses a list like `196,198` or `196:Reception,198:Warehouse` (for QR code provisioning).
+    /// Entries can be separated by commas, semicolons or spaces; only the first of any duplicate numbers is kept.
     static func parseList(_ text: String) -> [BLFEntry] {
         let items = text.split(whereSeparator: { ",;\n ".contains($0) })
         return dedupe(items.compactMap { item in
@@ -45,9 +45,9 @@ struct BLFEntry: Codable, Equatable, Identifiable, Hashable {
     }
 }
 
-/// 代接代碼。舊版 Asterisk（chan_sip）常見設定：
-/// • 指定代接：撥 `**` + 分機號（dialplan：`exten => _**X.,1,Pickup(${EXTEN:2})`）
-/// • 群組代接：features.conf 的 `pickupexten`，預設 `*8`
+/// Pickup codes. Common settings on older Asterisk (chan_sip):
+/// • Directed pickup: dial `**` + extension (dialplan: `exten => _**X.,1,Pickup(${EXTEN:2})`)
+/// • Group pickup: `pickupexten` in features.conf, `*8` by default
 struct PickupSettings: Codable, Equatable {
     var directedPrefix = "**"
     var groupCode = "*8"
@@ -65,20 +65,20 @@ struct PickupSettings: Codable, Equatable {
         groupCode = try c.decodeIfPresent(String.self, forKey: .groupCode) ?? "*8"
     }
 
-    /// 指定代接某分機要撥的號碼；未設定前綴時為 nil
+    /// The number to dial to pick up a given extension's call; nil if no prefix is set
     func directedPickupNumber(for number: String) -> String? {
         let p = directedPrefix.trimmingCharacters(in: .whitespaces)
         return p.isEmpty ? nil : p + number
     }
 }
 
-/// 一個分機的燈號狀態。
+/// Lamp state of one extension.
 enum BLFState: Equatable {
-    case unknown                  // 尚未訂閱／等待 PBX 回應
-    case idle                     // 閒置
-    case ringing(from: String?)   // 響鈴中（可代接）
-    case busy                     // 通話中
-    case offline(String?)         // 訂閱失敗或 PBX 拒絕（附原因）
+    case unknown                  // Not subscribed yet / waiting for the PBX
+    case idle                     // Idle
+    case ringing(from: String?)   // Ringing (can be picked up)
+    case busy                     // On a call
+    case offline(String?)         // Subscription failed or rejected by the PBX (with the reason)
 
     var label: String {
         switch self {
@@ -92,11 +92,11 @@ enum BLFState: Equatable {
 
     var isRinging: Bool { if case .ringing = self { return true } else { return false } }
 
-    /// 由 RFC 4235 dialog-info 的內容對應燈號。
-    /// - subscription: 訂閱狀態（pjsip_evsub_state 名稱：NULL/SENT/ACCEPTED/PENDING/ACTIVE/TERMINATED）
-    /// - hasDialog: NOTIFY 內是否有 `<dialog>` 元素
-    /// - dialogState: `<dialog><state>` 的值（trying/proceeding/early/confirmed/terminated）
-    /// - direction: `<dialog direction=…>`（initiator＝對方撥出、recipient＝對方來電）
+    /// Maps RFC 4235 dialog-info content to a lamp state.
+    /// - subscription: subscription state (pjsip_evsub_state name: NULL/SENT/ACCEPTED/PENDING/ACTIVE/TERMINATED)
+    /// - hasDialog: whether the NOTIFY contains a `<dialog>` element
+    /// - dialogState: value of `<dialog><state>` (trying/proceeding/early/confirmed/terminated)
+    /// - direction: `<dialog direction=…>` (initiator = the extension is calling out, recipient = it is being called)
     static func fromDialogInfo(subscription: String, hasDialog: Bool, dialogState: String,
                                direction: String, remoteIdentity: String,
                                termCode: Int, termReason: String) -> BLFState {
@@ -110,28 +110,28 @@ enum BLFState: Equatable {
         default:
             return .unknown
         }
-        // 尚未收到 NOTIFY（只收到 SUBSCRIBE 的 2xx）
+        // No NOTIFY yet (only a 2xx to the SUBSCRIBE)
         guard hasDialog || subscription.uppercased() == "ACTIVE" else { return .unknown }
-        guard hasDialog else { return .idle }   // 沒有任何 dialog = 閒置
+        guard hasDialog else { return .idle }   // No dialog at all = idle
         switch dialogState.lowercased() {
         case "trying", "proceeding", "early":
-            // 對方自己撥出、還沒接通：BLF 習慣顯示為「通話中」
+            // Calling out but not connected yet: BLF conventionally shows this as "on a call"
             if direction.lowercased() == "initiator" { return .busy }
             let from = remoteIdentity.isEmpty ? nil : PjsipSIPEngine.username(fromSIP: remoteIdentity)
             return .ringing(from: from == "未知" ? nil : from)
         case "confirmed":
             return .busy
         default:
-            return .idle                        // terminated 或空白
+            return .idle                        // terminated or empty
         }
     }
 }
 
-// MARK: - 定期更新
+// MARK: - Periodic refresh
 
-/// 分機狀態自動更新間隔（更多 → 分機狀態（BLF））。
-/// 每次更新會對每個分機重新送出 SUBSCRIBE，PBX 依 RFC 6665 回一個帶目前狀態的 NOTIFY；
-/// 已終止（例如 PBX 重開機後回 481）的訂閱則重新建立。
+/// Auto-refresh interval for extension status (More → Extension Status (BLF)).
+/// Each refresh sends SUBSCRIBE again for every extension, and the PBX answers with a NOTIFY carrying the current state (RFC 6665).
+/// Terminated subscriptions (e.g. a 481 after the PBX restarts) are recreated.
 enum BLFRefreshInterval: Int, CaseIterable, Identifiable {
     case off = 0
     case seconds15 = 15
@@ -155,7 +155,7 @@ enum BLFRefreshInterval: Int, CaseIterable, Identifiable {
         }
     }
 
-    /// 舊版沒有這個鍵、或存了不認得的值：使用預設 60 秒（向下相容）
+    /// Older versions don't have this key, or an unrecognized value was saved: use the default of 60 seconds (backward compatible)
     static func load(from defaults: UserDefaults = .standard) -> BLFRefreshInterval {
         guard let raw = defaults.object(forKey: key) as? Int else { return .default }
         return BLFRefreshInterval(rawValue: raw) ?? .default
@@ -166,7 +166,7 @@ enum BLFRefreshInterval: Int, CaseIterable, Identifiable {
     }
 }
 
-/// 觸發分機狀態更新的來源
+/// What triggered an extension status refresh
 enum BLFRefreshTrigger: String {
     case timer = "定時"
     case manual = "手動"
@@ -174,16 +174,16 @@ enum BLFRefreshTrigger: String {
     case foreground = "回到前景"
 }
 
-/// 一次更新的結果（由 SIP 引擎回報）。
+/// Result of one refresh (reported by the SIP engine).
 struct BLFRefreshReport: Equatable {
-    /// 已送出 SUBSCRIBE（含重新建立）的分機數
+    /// Number of extensions a SUBSCRIBE was sent for (including recreated ones)
     var sent = 0
-    /// 訂閱已終止或卡住、因此重新建立的分機號碼
+    /// Extensions whose subscription was terminated or stuck and was therefore recreated
     var recreated: [String] = []
-    /// 無法送出 SUBSCRIBE 的分機號碼
+    /// Extensions a SUBSCRIBE couldn't be sent for
     var failed: [String] = []
 
-    /// 診斷記錄用：只有重建或失敗時才有內容，相同內容不重複記錄
+    /// For the diagnostics log: only set when something was recreated or failed; repeats aren't logged
     var problemSignature: String? {
         guard !recreated.isEmpty || !failed.isEmpty else { return nil }
         var parts: [String] = []
@@ -193,16 +193,16 @@ struct BLFRefreshReport: Equatable {
     }
 }
 
-/// 是否可以進行一次分機狀態更新（純邏輯，方便單元測試）。
+/// Whether an extension status refresh may run now (pure logic, easy to unit test).
 enum BLFRefreshPolicy {
-    /// 兩次更新的最小間隔：避免定時、手動、回到前景同時觸發而重疊
+    /// Minimum gap between refreshes, so timer, manual and foreground triggers don't overlap
     static let minimumGap: TimeInterval = 3
 
     static func canRefresh(registration: RegistrationState, registrationEnabled: Bool,
                            hasEntries: Bool, inBackground: Bool, backgroundStandby: Bool,
                            lastRefresh: Date?, now: Date = Date()) -> Bool {
         guard registrationEnabled, registration == .ok, hasEntries else { return false }
-        // 背景且未開啟背景待機：App 很快會被暫停，不送訂閱
+        // In the background without background standby: the app will be suspended soon, so don't subscribe
         if inBackground && !backgroundStandby { return false }
         if let lastRefresh, now.timeIntervalSince(lastRefresh) < minimumGap { return false }
         return true

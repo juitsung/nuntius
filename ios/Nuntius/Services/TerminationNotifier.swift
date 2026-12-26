@@ -1,9 +1,9 @@
 import UIKit
 import UserNotifications
 
-/// App 被使用者從多工畫面滑掉時，iOS 會完全停止 App，之後就收不到來電（免費帳號無法避免）。
-/// 這裡在收到 willTerminate 時排一則本機通知，提醒使用者重新開啟 App。
-/// 註：App 必須在背景執行中（背景待機開啟）被滑掉，iOS 才會送出 willTerminate。
+/// When the user swipes the app away in the app switcher, iOS stops it completely and calls no longer come in (unavoidable with a free account).
+/// On willTerminate, this schedules a local notification reminding the user to reopen the app.
+/// Note: iOS only sends willTerminate if the app was running in the background (background standby on) when it was swiped away.
 @MainActor
 final class TerminationNotifier: NSObject {
     static let shared = TerminationNotifier()
@@ -17,7 +17,7 @@ final class TerminationNotifier: NSObject {
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
             DiagnosticsLog.log("通知權限：\(granted ? "已允許" : "未允許")")
         }
-        // 重新開啟 App 後，把舊的提醒收掉
+        // Clear the old reminder once the app is reopened
         center.removeDeliveredNotifications(withIdentifiers: [requestId])
         center.removePendingNotificationRequests(withIdentifiers: [requestId])
         NotificationCenter.default.addObserver(self, selector: #selector(willTerminate),
@@ -25,7 +25,7 @@ final class TerminationNotifier: NSObject {
     }
 
     @objc private func willTerminate() {
-        // 只有已設定帳號、開啟「註冊此分機」且開啟背景待機時才提醒
+        // Remind only if an account is set up and both "Register this extension" and background standby are on
         let standby = UserDefaults.standard.object(forKey: BackgroundKeepAlive.settingKey) as? Bool ?? true
         let store = AccountStore()
         guard standby, store.isRegistrationEnabled, store.load() != nil else { return }

@@ -1,19 +1,19 @@
 import AVFoundation
 
-/// 背景待機：App 退到背景時播放「無聲音訊」，讓 iOS 不把 App 暫停，
-/// SIP 連線（REGISTER）因此持續有效，有來電時能透過 CallKit 跳出來電畫面。
+/// Background standby: plays silent audio while the app is in the background so iOS doesn't suspend it.
+/// The SIP connection (REGISTER) stays alive, and incoming calls can bring up the call screen through CallKit.
 ///
-/// 為什麼這樣做：
-///  • iOS 正規的背景來電要靠 PushKit（VoIP 推播）或 Local Push Connectivity，
-///    兩者都需要付費 Apple Developer Program 帳號，免費 Apple ID 無法使用。
-///  • 本做法使用 Info.plist 的 UIBackgroundModes = audio，免費帳號也可用，
-///    適合區網測試；代價是較耗電，且不適合上架 App Store。
-///  • App 被使用者從多工畫面滑掉、或手機重新開機後，就收不到來電，需重新開啟 App。
+/// Why it works this way:
+///  • The official way to get calls in the background is PushKit (VoIP push) or Local Push Connectivity.
+///    Both require a paid Apple Developer Program account and aren't available with a free Apple ID.
+///  • This approach uses UIBackgroundModes = audio in Info.plist, which works with a free account and is fine
+///    for testing on a local network. The trade-offs: it uses more battery and isn't suitable for the App Store.
+///  • After the user swipes the app away in the app switcher or restarts the phone, calls won't come in until the app is reopened.
 ///
-/// 執行緒：AVAudioSession 的 setCategory / setActive 可能阻塞數秒
-/// （系統記錄會出現「AVAudioSession Hang Risk」），若在主執行緒呼叫，
-/// 鎖屏/解鎖切換畫面時可能被 iOS 看門狗以 0x8BADF00D 終止 App。
-/// 因此所有音訊工作都在自己的序列佇列上執行。
+/// Threading: AVAudioSession's setCategory / setActive can block for several seconds
+/// (the system log shows "AVAudioSession Hang Risk"). Calling them on the main thread while the
+/// screen is locking or unlocking can make the iOS watchdog kill the app with 0x8BADF00D.
+/// So all audio work runs on its own serial queue.
 final class BackgroundKeepAlive: @unchecked Sendable {
     static let shared = BackgroundKeepAlive()
     static let settingKey = "redez.backgroundStandby"
@@ -22,13 +22,13 @@ final class BackgroundKeepAlive: @unchecked Sendable {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private var buffer: AVAudioPCMBuffer?
-    // 以下狀態只在 queue 上存取
+    // The state below is only accessed on queue
     private var isRunning = false
-    /// 是否應該保持背景待機（start 後、stop 前為 true）
+    /// Whether background standby should be running (true after start and before stop)
     private var wanted = false
     private var restartCount = 0
 
-    /// 使用者設定（預設開啟）
+    /// User setting (on by default)
     var isEnabled: Bool {
         UserDefaults.standard.object(forKey: Self.settingKey) as? Bool ?? true
     }
@@ -43,7 +43,7 @@ final class BackgroundKeepAlive: @unchecked Sendable {
             buffer = b
         }
         let nc = NotificationCenter.default
-        // 被其他音訊（例如系統鬧鐘、Siri、電話）中斷：記錄；結束時自動恢復
+        // Interrupted by other audio (e.g. an alarm, Siri or a phone call): log it, and resume automatically when it ends
         nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { [weak self] note in
             guard let self,
                   let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -60,28 +60,28 @@ final class BackgroundKeepAlive: @unchecked Sendable {
             @unknown default: break
             }
         }
-        // 音訊路由改變（接上/拔掉耳機、藍牙）：只記錄；引擎若因此停止會另外收到 configurationChange
+        // Audio route changed (headphones or Bluetooth connected/disconnected): just log it; if this stops the engine, a separate configurationChange arrives
         nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil) { note in
             let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
             let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue).joined(separator: ",")
             DiagnosticsLog.log("音訊路由改變 reason=\(Self.routeReason(raw)) 輸出=\(outputs)")
         }
-        // 音訊組態改變時 AVAudioEngine 會自動停止，必須重新啟動，
-        // 否則 iOS 會在幾秒後暫停 App，導致註冊過期、來電時 PBX 回「分機不存在」
+        // AVAudioEngine stops automatically when the audio configuration changes and must be restarted.
+        // Otherwise iOS suspends the app within seconds, the registration expires, and the PBX answers calls with "extension not found"
         nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
             DiagnosticsLog.log("音訊引擎組態改變（引擎已被系統停止）")
             self?.queue.async { self?.restartIfWanted(reason: "組態改變") }
         }
-        // 系統音訊服務重置
+        // System audio services were reset
         nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil) { [weak self] _ in
             DiagnosticsLog.log("⚠️ 系統音訊服務已重置")
             self?.queue.async { self?.restartIfWanted(reason: "音訊服務重置") }
         }
     }
 
-    // MARK: 公開介面（任何執行緒皆可呼叫）
+    // MARK: Public interface (callable from any thread)
 
-    /// 開始背景待機（App 進入背景且沒有通話時呼叫）。completion 在主執行緒回呼，參數為是否成功。
+    /// Starts background standby (called when the app enters the background with no call). completion runs on the main thread and reports success.
     func start(completion: (@Sendable (Bool) -> Void)? = nil) {
         guard isEnabled else {
             DiagnosticsLog.log("背景待機已在設定中關閉，不啟動保活")
@@ -95,7 +95,7 @@ final class BackgroundKeepAlive: @unchecked Sendable {
         }
     }
 
-    /// 停止背景待機（回到前景、或有通話要交給 CallKit 時呼叫）。completion 在主執行緒回呼。
+    /// Stops background standby (called when returning to the foreground or handing a call to CallKit). completion runs on the main thread.
     func stop(reason: String, completion: (@Sendable () -> Void)? = nil) {
         queue.async { [self] in
             let wasWanted = wanted
@@ -104,7 +104,7 @@ final class BackgroundKeepAlive: @unchecked Sendable {
                 player.stop()
                 engine.stop()
                 isRunning = false
-                // 恢復通話用的音訊設定；音訊工作階段的啟用交給 CallKit
+                // Restore the audio settings used for calls; CallKit takes care of activating the audio session
                 do {
                     try AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat,
                                                                     options: [.allowBluetoothHFP])
@@ -117,7 +117,7 @@ final class BackgroundKeepAlive: @unchecked Sendable {
         }
     }
 
-    /// 定時檢查：若無聲音訊被系統停掉，重新啟動。completion（主執行緒）回傳目前狀態描述。
+    /// Periodic check: restarts the silent audio if the system stopped it. completion (main thread) returns a description of the current state.
     func ensureRunning(completion: (@Sendable (String) -> Void)? = nil) {
         queue.async { [self] in
             var status: String
@@ -134,7 +134,7 @@ final class BackgroundKeepAlive: @unchecked Sendable {
         }
     }
 
-    // MARK: 內部（只在 queue 上執行）
+    // MARK: Internal (runs only on queue)
 
     private func restartIfWanted(reason: String) {
         guard wanted else { return }
@@ -150,7 +150,7 @@ final class BackgroundKeepAlive: @unchecked Sendable {
         guard let buffer else { return false }
         let session = AVAudioSession.sharedInstance()
         do {
-            // mixWithOthers：不會打斷使用者正在聽的音樂；也讓 App 在背景時仍可啟用音訊工作階段
+            // mixWithOthers: doesn't interrupt the user's music, and lets the app activate its audio session from the background
             try session.setCategory(.playAndRecord, mode: .default,
                                     options: [.mixWithOthers, .allowBluetoothHFP, .defaultToSpeaker])
             try session.setActive(true)

@@ -3,10 +3,10 @@ import AVFoundation
 import AudioToolbox
 import UserNotifications
 
-/// 關閉「使用 iPhone 原生通話畫面」（不使用 CallKit）時，由 App 自己處理：
-///  • 通話音訊：通話開始時啟用 playAndRecord / voiceChat 並開啟 pjsua 音訊裝置，結束時釋放
-///  • 前景來電：鈴聲＋震動（直到接聽、拒接或對方掛斷）
-///  • 背景來電：送出本機通知「來電：名稱／號碼」，點通知回到 App 的來電畫面
+/// When "Use the native iPhone call screen" is off (no CallKit), the app handles these itself:
+///  • Call audio: activates playAndRecord / voiceChat and opens the pjsua sound device when a call starts, releases them when it ends
+///  • Incoming call in the foreground: ringtone and vibration (until answered, declined or the caller hangs up)
+///  • Incoming call in the background: sends a local notification with the caller's name and number; tapping it opens the app's incoming call screen
 @MainActor
 final class AppCallAudio {
     private unowned let engine: SIPEngine
@@ -16,7 +16,7 @@ final class AppCallAudio {
 
     init(engine: SIPEngine) { self.engine = engine }
 
-    // MARK: 通話音訊
+    // MARK: Call audio
     func activate() {
         guard !audioActive else { return }
         do {
@@ -37,7 +37,7 @@ final class AppCallAudio {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    // MARK: 來電提醒
+    // MARK: Incoming call alerts
     func startRinging() {
         stopRinging()
         ring()
@@ -49,8 +49,8 @@ final class AppCallAudio {
     private func ring() { Self.ringOnce() }
 
     private static func ringOnce() {
-        AudioServicesPlayAlertSound(SystemSoundID(1005))         // 系統提示音
-        AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)      // 震動
+        AudioServicesPlayAlertSound(SystemSoundID(1005))         // System sound
+        AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)      // Vibration
     }
 
     func stopRinging() {
@@ -63,7 +63,7 @@ final class AppCallAudio {
         content.title = tr("來電：\(caller)", "Incoming call: \(caller)")
         content.body = tr("點此開啟 Nuntius 接聽", "Tap to open Nuntius and answer")
         content.sound = .default
-        content.interruptionLevel = .timeSensitive   // 沒有對應權限時 iOS 會自動降為一般通知
+        content.interruptionLevel = .timeSensitive   // Without the entitlement, iOS automatically falls back to a regular notification
         let request = UNNotificationRequest(identifier: Self.notificationId, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { err in
             if let err { DiagnosticsLog.log("⚠️ 來電通知失敗：\(err.localizedDescription)") }

@@ -1,9 +1,9 @@
 import Foundation
 
-/// 語音信箱設定（每個帳號一份）。
+/// Voicemail settings (one set per account).
 struct VoicemailSettings: Codable, Equatable {
-    /// 撥打語音信箱的號碼。Asterisk 常見為 *97（VoiceMailMain，進自己的信箱）；
-    /// 舊版或改過的 dialplan 可能不同（例如 8500、*98），可在「更多 → 語音信箱」修改。
+    /// The number to dial for voicemail. Asterisk commonly uses *97 (VoiceMailMain, straight to your own mailbox);
+    /// older or customized dialplans may differ (e.g. 8500, *98). It can be changed under More → Voicemail.
     var number = "*97"
 
     static let `default` = VoicemailSettings()
@@ -18,36 +18,36 @@ struct VoicemailSettings: Codable, Equatable {
     var trimmedNumber: String { number.trimmingCharacters(in: .whitespaces) }
 }
 
-/// PBX 回報的語音留言摘要（RFC 3842 application/simple-message-summary）。
+/// Voicemail summary reported by the PBX (RFC 3842 application/simple-message-summary).
 ///
 ///     Messages-Waiting: yes
 ///     Message-Account: sip:*97@pbx.example.com
 ///     Voice-Message: 2/8 (1/0)
 ///
-/// Voice-Message 格式為「新/舊 (緊急新/緊急舊)」，括號部分可省略。
+/// Voice-Message has the form "new/old (urgent new/urgent old)"; the part in parentheses is optional.
 struct VoicemailSummary: Equatable {
     var messagesWaiting: Bool
     var newCount: Int?
     var oldCount: Int?
     var urgentNew: Int?
     var urgentOld: Int?
-    /// Message-Account（PBX 的信箱 URI，選填）
+    /// Message-Account (the PBX's mailbox URI, optional)
     var account: String?
 
-    /// 新留言數：PBX 沒給數字時，有留言就當 1 則（只用於徽章與提示）
+    /// New message count: if the PBX says there are messages but gives no number, count 1 (only used for badges and alerts)
     var effectiveNewCount: Int {
         if let newCount { return newCount }
         return messagesWaiting ? 1 : 0
     }
 
-    /// Message-Account 的使用者部分，例如 sip:*97@pbx → *97；sip:146@pbx（信箱號碼）→ 146
+    /// User part of Message-Account, e.g. sip:*97@pbx → *97; sip:146@pbx (mailbox number) → 146
     var accountUser: String? {
         guard let account else { return nil }
         let user = PjsipSIPEngine.username(fromSIP: account)
         return user == "未知" ? nil : user
     }
 
-    /// 解析 NOTIFY 內容。沒有 Messages-Waiting 也沒有 Voice-Message 時回傳 nil（不是有效的摘要）。
+    /// Parses the NOTIFY body. Returns nil if it has neither Messages-Waiting nor Voice-Message (not a valid summary).
     static func parse(_ body: String) -> VoicemailSummary? {
         var waiting: Bool?
         var summary = VoicemailSummary(messagesWaiting: false)
@@ -63,7 +63,7 @@ struct VoicemailSummary: Equatable {
             case "message-account":
                 summary.account = value.isEmpty ? nil : value
             case "voice-message":
-                // 只取第一個 Voice-Message（重複時以第一個為準）
+                // Use only the first Voice-Message if there are several
                 guard !sawVoice, let counts = parseCounts(value) else { continue }
                 sawVoice = true
                 summary.newCount = counts.0
@@ -79,7 +79,7 @@ struct VoicemailSummary: Equatable {
         return summary
     }
 
-    /// "2/8 (1/0)" → (2, 8, 1, 0)；"2/8" → (2, 8, nil, nil)
+    /// "2/8 (1/0)" → (2, 8, 1, 0); "2/8" → (2, 8, nil, nil)
     private static func parseCounts(_ value: String) -> (Int, Int, Int?, Int?)? {
         let parts = value.split(separator: "(", maxSplits: 1)
         func pair(_ s: Substring) -> (Int, Int)? {
@@ -94,15 +94,15 @@ struct VoicemailSummary: Equatable {
     }
 }
 
-/// App 顯示的語音信箱狀態。
+/// Voicemail state shown in the app.
 enum VoicemailStatus: Equatable {
-    /// 尚未註冊／已登出
+    /// Not registered yet / signed out
     case unknown
-    /// 已送出查詢（SUBSCRIBE），等 PBX 回報
+    /// Query (SUBSCRIBE) sent, waiting for the PBX
     case checking
-    /// PBX 已回報
+    /// Reported by the PBX
     case summary(VoicemailSummary, updated: Date)
-    /// PBX 拒絕或終止語音信箱訂閱，且尚未收到任何摘要
+    /// The PBX rejected or ended the voicemail subscription, and no summary has been received
     case unavailable(String)
 
     var summary: VoicemailSummary? {
@@ -110,10 +110,10 @@ enum VoicemailStatus: Equatable {
         return nil
     }
 
-    /// 徽章數字（沒有新留言或狀態不明時為 0）
+    /// Badge number (0 if there are no new messages or the state is unknown)
     var badgeCount: Int { summary?.effectiveNewCount ?? 0 }
 
-    /// 「更多」列表上的簡短狀態
+    /// Short status shown in the More list
     var voicemailRowText: String {
         switch self {
         case .unknown: return tr("未知", "Unknown")
@@ -126,16 +126,16 @@ enum VoicemailStatus: Equatable {
     }
 }
 
-/// SIP 引擎回報的語音信箱事件。
+/// Voicemail events reported by the SIP engine.
 enum VoicemailEvent: Equatable {
-    /// 收到 message-summary NOTIFY；solicited = 回應本機訂閱，false = PBX 主動送來
+    /// message-summary NOTIFY received; solicited = response to our subscription, false = sent by the PBX on its own
     case summary(VoicemailSummary, solicited: Bool)
-    /// 訂閱已送出／已被接受（等 NOTIFY）
+    /// Subscription sent / accepted (waiting for NOTIFY)
     case subscribing
-    /// 訂閱被拒絕或終止；reason 為 PBX 回覆（例如 Not Found、Bad Event），可能為空
+    /// Subscription rejected or ended; reason is the PBX's response (e.g. Not Found, Bad Event) and may be empty
     case terminated(reason: String)
 
-    /// PBX 拒絕原因轉成使用者看得懂的說明
+    /// Turns the PBX's rejection reason into an explanation users can understand
     static func explain(_ reason: String) -> String {
         let r = reason.lowercased()
         let hint: String

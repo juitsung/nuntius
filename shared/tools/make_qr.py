@@ -41,7 +41,6 @@ def main():
     ap.add_argument("--blf", help="extension status (BLF) list, e.g., 196,198 or 196:Reception,198:Warehouse")
     ap.add_argument("--vm", help="voicemail number (default *97; only needed if your PBX uses a different number)")
     ap.add_argument("--stun", help="STUN server, e.g., stun.l.google.com:19302 (only needed when connecting from outside the network)")
-    # 舊版 App 不認得 nuntius://，需改用舊 scheme；不指定名稱時為所有版本都支援的 etxphone
     # Older app versions can't read nuntius:// and need a legacy scheme; without a name it is etxphone, which every version reads
     ap.add_argument("--legacy-scheme", nargs="?", const="etxphone", choices=["redez", "etxphone"],
                     help="generate a legacy link (redez:// or etxphone://, default etxphone) for older versions of the app")

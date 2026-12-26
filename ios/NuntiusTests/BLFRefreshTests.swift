@@ -102,8 +102,8 @@ final class BLFRefreshTests: XCTestCase {
 
     func testProblemSignature() {
         XCTAssertNil(BLFRefreshReport(sent: 3).problemSignature)
-        XCTAssertEqual(BLFRefreshReport(sent: 1, recreated: ["198", "196"]).problemSignature, "重新建立訂閱 196、198")
-        XCTAssertEqual(BLFRefreshReport(failed: ["196"]).problemSignature, "無法送出 SUBSCRIBE 196")
+        XCTAssertEqual(BLFRefreshReport(sent: 1, recreated: ["198", "196"]).problemSignature, "resubscribed 196, 198")
+        XCTAssertEqual(BLFRefreshReport(failed: ["196"]).problemSignature, "could not send SUBSCRIBE 196")
     }
 
     // MARK: PhoneController scheduling (MockSIPEngine)

@@ -44,7 +44,7 @@ struct VoicemailSummary: Equatable {
     var accountUser: String? {
         guard let account else { return nil }
         let user = PjsipSIPEngine.username(fromSIP: account)
-        return user == "未知" ? nil : user
+        return user == PjsipSIPEngine.unknownUser ? nil : user
     }
 
     /// Parses the NOTIFY body. Returns nil if it has neither Messages-Waiting nor Voice-Message (not a valid summary).
@@ -137,19 +137,39 @@ enum VoicemailEvent: Equatable {
 
     /// Turns the PBX's rejection reason into an explanation users can understand
     static func explain(_ reason: String) -> String {
-        let r = reason.lowercased()
-        let hint: String
-        if r.contains("not found") || r.contains("404") {
-            hint = tr("PBX 找不到此分機的語音信箱（sip.conf 需設定 mailbox=）", "The PBX has no voicemail box for this extension (set mailbox= in sip.conf)")
-        } else if r.contains("bad event") || r.contains("489") {
-            hint = tr("PBX 不支援語音信箱訂閱（message-summary）", "The PBX does not support voicemail subscriptions (message-summary)")
-        } else if r.contains("forbidden") || r.contains("403") {
-            hint = tr("PBX 拒絕此分機查詢語音信箱", "The PBX refused this extension’s voicemail query")
-        } else if r.contains("timeout") || r.contains("408") {
-            hint = tr("PBX 沒有回應語音信箱查詢", "The PBX did not answer the voicemail query")
-        } else {
-            hint = tr("PBX 未提供語音信箱狀態", "The PBX did not provide voicemail status")
+        let h = Self.hint(for: reason)
+        let text = tr(h.zh, h.en)
+        return reason.isEmpty ? text : text + tr("（\(reason)）", " (\(reason))")
+    }
+
+    /// English description for the diagnostics log (independent of the UI language)
+    var logDescription: String {
+        switch self {
+        case .summary(let s, let solicited):
+            return "new \(s.newCount.map(String.init) ?? "?"), old \(s.oldCount.map(String.init) ?? "?")"
+                + " (\(solicited ? "query response" : "unsolicited PBX notify"))"
+        case .subscribing:
+            return "subscribing"
+        case .terminated(let reason):
+            let hint = Self.hint(for: reason).en
+            return reason.isEmpty ? hint : hint + " (\(reason))"
         }
-        return reason.isEmpty ? hint : hint + tr("（\(reason)）", " (\(reason))")
+    }
+
+    private static func hint(for reason: String) -> (zh: String, en: String) {
+        let r = reason.lowercased()
+        if r.contains("not found") || r.contains("404") {
+            return ("PBX 找不到此分機的語音信箱（sip.conf 需設定 mailbox=）", "The PBX has no voicemail box for this extension (set mailbox= in sip.conf)")
+        }
+        if r.contains("bad event") || r.contains("489") {
+            return ("PBX 不支援語音信箱訂閱（message-summary）", "The PBX does not support voicemail subscriptions (message-summary)")
+        }
+        if r.contains("forbidden") || r.contains("403") {
+            return ("PBX 拒絕此分機查詢語音信箱", "The PBX refused this extension’s voicemail query")
+        }
+        if r.contains("timeout") || r.contains("408") {
+            return ("PBX 沒有回應語音信箱查詢", "The PBX did not answer the voicemail query")
+        }
+        return ("PBX 未提供語音信箱狀態", "The PBX did not provide voicemail status")
     }
 }

@@ -25,7 +25,7 @@ struct NuntiusApp: App {
         }
         // Background standby: keep the SIP registration alive in the background, stop when back in the foreground
         .onChange(of: scenePhase) { old, phase in
-            DiagnosticsLog.log("畫面狀態：\(Self.label(old)) → \(Self.label(phase))")
+            DiagnosticsLog.log("Scene phase: \(Self.label(old)) → \(Self.label(phase))")
             switch phase {
             case .background:
                 AppLifecycleDiagnostics.shared.markState("background")
@@ -40,10 +40,10 @@ struct NuntiusApp: App {
 
     private func handleCallActivity(_ activity: NSUserActivity) {
         guard let number = Self.handle(from: activity) else {
-            DiagnosticsLog.log("⚠️ 系統回撥要求中沒有號碼（\(activity.activityType)）")
+            DiagnosticsLog.log("⚠️ No number in the system callback request (\(activity.activityType))")
             return
         }
-        phone.dialFromSystem(number, source: "電話 App 回撥")
+        phone.dialFromSystem(number, source: "Phone app callback")
     }
 
     /// Extracts the number from an INStartCallIntent / INStartAudioCallIntent
@@ -59,10 +59,10 @@ struct NuntiusApp: App {
 
     private static func label(_ phase: ScenePhase) -> String {
         switch phase {
-        case .active: return "前景"
-        case .inactive: return "非作用中"
-        case .background: return "背景"
-        @unknown default: return "未知"
+        case .active: return "foreground"
+        case .inactive: return "inactive"
+        case .background: return "background"
+        @unknown default: return "unknown"
         }
     }
 }

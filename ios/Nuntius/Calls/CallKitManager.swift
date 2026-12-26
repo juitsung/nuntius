@@ -77,7 +77,7 @@ final class CallKitManager: NSObject, CXProviderDelegate {
         action.contactIdentifier = name
         controller.request(CXTransaction(action: action)) { [weak self] err in
             if let err {
-                DiagnosticsLog.log("⚠️ CallKit 撥出失敗：\(err.localizedDescription)")
+                DiagnosticsLog.log("⚠️ CallKit outgoing call failed: \(LogText.describe(err))")
                 return
             }
             // Show the other party's name on the native screen and in Recents
@@ -87,7 +87,7 @@ final class CallKitManager: NSObject, CXProviderDelegate {
 
     func answer(id: UUID) {
         controller.request(CXTransaction(action: CXAnswerCallAction(call: id))) { err in
-            if let err { DiagnosticsLog.log("⚠️ CallKit 接聽失敗：\(err.localizedDescription)") }
+            if let err { DiagnosticsLog.log("⚠️ CallKit answer failed: \(LogText.describe(err))") }
         }
     }
 
@@ -101,14 +101,14 @@ final class CallKitManager: NSObject, CXProviderDelegate {
 
     func setHeld(id: UUID, _ held: Bool) {
         controller.request(CXTransaction(action: CXSetHeldCallAction(call: id, onHold: held))) { err in
-            if let err { DiagnosticsLog.log("⚠️ CallKit 保留失敗：\(err.localizedDescription)") }
+            if let err { DiagnosticsLog.log("⚠️ CallKit hold failed: \(LogText.describe(err))") }
         }
     }
 
     // MARK: Reported by the SIP engine
     func reportIncoming(id: UUID, from number: String, name: String?) {
         provider.reportNewIncomingCall(with: id, update: Self.callUpdate(number: number, name: name)) { err in
-            if let err { DiagnosticsLog.log("⚠️ CallKit 來電回報失敗：\(err.localizedDescription)") }
+            if let err { DiagnosticsLog.log("⚠️ CallKit incoming call report failed: \(LogText.describe(err))") }
         }
     }
 

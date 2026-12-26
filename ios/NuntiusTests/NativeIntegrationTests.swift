@@ -52,7 +52,7 @@ final class NativeIntegrationTests: XCTestCase {
     func testChangesDescription() {
         var b = NativeIntegrationSettings()
         b.showInRecents = false
-        XCTAssertEqual(b.changes(from: NativeIntegrationSettings()), ["通話記錄=關"])
+        XCTAssertEqual(b.changes(from: NativeIntegrationSettings()), ["showInRecents=off"])
     }
 
     // MARK: Number handling
@@ -134,7 +134,7 @@ final class NativeIntegrationTests: XCTestCase {
         store.save(SIPAccount.labDefault, password: "pw")
         let phone = PhoneController(engine: CountingSIPEngine(), store: store, settingsDefaults: defaults)
         XCTAssertNotEqual(phone.registration, .ok)    // The registration result is reported asynchronously
-        phone.dialFromSystem("1002", source: "測試")
+        phone.dialFromSystem("1002", source: "Test")
         XCTAssertNil(phone.activeCall)                // Not registered yet, so wait
         await waitUntil { phone.activeCall != nil }
         XCTAssertEqual(phone.activeCall?.remote, "1002")
@@ -147,7 +147,7 @@ final class NativeIntegrationTests: XCTestCase {
         store.save(SIPAccount.labDefault, password: "pw")
         store.isRegistrationEnabled = false
         let phone = PhoneController(engine: CountingSIPEngine(), store: store, settingsDefaults: defaults)
-        phone.dialFromSystem("1002", source: "測試")
+        phone.dialFromSystem("1002", source: "Test")
         XCTAssertNil(phone.activeCall)
         XCTAssertEqual(phone.lastError, PhoneController.registrationDisabledMessage)
     }

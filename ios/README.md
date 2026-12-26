@@ -26,7 +26,7 @@ The models, SIP engine, and shared screens are in [`shared/apple`](../shared/REA
 The app supports Traditional Chinese, Simplified Chinese, and English (`shared/apple/Services/L10n.swift`):
 
 - Switch languages in "More → Language → App language" or with the 🌐 button at the bottom of the welcome screen. The change takes effect right away. "System default" follows the iPhone's preferred language; any language other than Chinese falls back to English.
-- In code, always write UI text as `tr("<Traditional Chinese>", "<English>")`. For error messages in `RedezPjsua.m`, use `RedezTr(@"<Traditional Chinese>", @"<English>")`. Simplified Chinese is converted automatically from the Traditional Chinese text (`SimplifiedChinese.swift`). The diagnostics log stays in Chinese. Unit tests always run in Traditional Chinese.
+- In code, always write UI text as `tr("<Traditional Chinese>", "<English>")`. For errors in `RedezPjsua.m`, use `RedezError(status, @"<Traditional Chinese>", @"<English>")` or `RedezSimpleError(...)`; for other text shown in the UI, use `RedezTr(...)`. Simplified Chinese is converted automatically from the Traditional Chinese text (`SimplifiedChinese.swift`). The diagnostics log is always in English, whatever the UI language: log fixed English strings, never `tr()` text (see `LogText.swift`). Unit tests always run in Traditional Chinese.
 - System permission descriptions are in `Resources/*.lproj/InfoPlist.strings`.
 
 ## Building on a Mac

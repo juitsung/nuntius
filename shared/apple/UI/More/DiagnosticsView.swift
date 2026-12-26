@@ -66,7 +66,7 @@ struct DiagnosticsView: View {
         .confirmationDialog(tr("確定要清除所有診斷記錄？", "Clear the entire diagnostics log?"), isPresented: $confirmClear, titleVisibility: .visible) {
             Button(tr("清除", "Clear"), role: .destructive) {
                 DiagnosticsLog.shared.clear {
-                    DiagnosticsLog.log("診斷記錄已由使用者清除")
+                    DiagnosticsLog.log("Diagnostics log cleared by the user")
                     reload()
                 }
             }

@@ -118,7 +118,7 @@ enum BLFState: Equatable {
             // Calling out but not connected yet: BLF conventionally shows this as "on a call"
             if direction.lowercased() == "initiator" { return .busy }
             let from = remoteIdentity.isEmpty ? nil : PjsipSIPEngine.username(fromSIP: remoteIdentity)
-            return .ringing(from: from == "未知" ? nil : from)
+            return .ringing(from: from == PjsipSIPEngine.unknownUser ? nil : from)
         case "confirmed":
             return .busy
         default:
@@ -155,6 +155,9 @@ enum BLFRefreshInterval: Int, CaseIterable, Identifiable {
         }
     }
 
+    /// English name for the diagnostics log (independent of the UI language)
+    var logLabel: String { self == .off ? "off" : "\(rawValue) s" }
+
     /// Older versions don't have this key, or an unrecognized value was saved: use the default of 60 seconds (backward compatible)
     static func load(from defaults: UserDefaults = .standard) -> BLFRefreshInterval {
         guard let raw = defaults.object(forKey: key) as? Int else { return .default }
@@ -172,6 +175,16 @@ enum BLFRefreshTrigger: String {
     case manual = "手動"
     case appear = "開啟分頁"
     case foreground = "回到前景"
+
+    /// English name for the diagnostics log
+    var logName: String {
+        switch self {
+        case .timer: return "timer"
+        case .manual: return "manual"
+        case .appear: return "tab opened"
+        case .foreground: return "returned to foreground"
+        }
+    }
 }
 
 /// Result of one refresh (reported by the SIP engine).
@@ -187,9 +200,9 @@ struct BLFRefreshReport: Equatable {
     var problemSignature: String? {
         guard !recreated.isEmpty || !failed.isEmpty else { return nil }
         var parts: [String] = []
-        if !recreated.isEmpty { parts.append("重新建立訂閱 \(recreated.sorted().joined(separator: "、"))") }
-        if !failed.isEmpty { parts.append("無法送出 SUBSCRIBE \(failed.sorted().joined(separator: "、"))") }
-        return parts.joined(separator: "；")
+        if !recreated.isEmpty { parts.append("resubscribed \(recreated.sorted().joined(separator: ", "))") }
+        if !failed.isEmpty { parts.append("could not send SUBSCRIBE \(failed.sorted().joined(separator: ", "))") }
+        return parts.joined(separator: "; ")
     }
 }
 

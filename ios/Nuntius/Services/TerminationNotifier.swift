@@ -15,7 +15,7 @@ final class TerminationNotifier: NSObject {
         started = true
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-            DiagnosticsLog.log("通知權限：\(granted ? "已允許" : "未允許")")
+            DiagnosticsLog.log("Notification permission: \(granted ? "granted" : "not granted")")
         }
         // Clear the old reminder once the app is reopened
         center.removeDeliveredNotifications(withIdentifiers: [requestId])
@@ -37,6 +37,6 @@ final class TerminationNotifier: NSObject {
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: requestId, content: content, trigger: trigger))
-        DiagnosticsLog.log("App 被關閉：已排程「重新開啟」提醒通知")
+        DiagnosticsLog.log("App was closed: scheduled the reminder notification to reopen it")
     }
 }

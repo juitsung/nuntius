@@ -51,12 +51,12 @@ final class BackgroundKeepAlive: @unchecked Sendable {
             switch type {
             case .began:
                 let reasonRaw = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt
-                DiagnosticsLog.log("⚠️ 音訊被中斷（開始）reason=\(reasonRaw.map(String.init) ?? "-")")
+                DiagnosticsLog.log("⚠️ Audio interrupted (began) reason=\(reasonRaw.map(String.init) ?? "-")")
                 self.queue.async { self.isRunning = false }
             case .ended:
                 let opts = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
-                DiagnosticsLog.log("音訊中斷結束 shouldResume=\(opts & AVAudioSession.InterruptionOptions.shouldResume.rawValue != 0)，嘗試恢復保活")
-                self.queue.async { self.restartIfWanted(reason: "中斷結束") }
+                DiagnosticsLog.log("Audio interruption ended shouldResume=\(opts & AVAudioSession.InterruptionOptions.shouldResume.rawValue != 0); trying to resume keep-alive")
+                self.queue.async { self.restartIfWanted(reason: "interruption ended") }
             @unknown default: break
             }
         }
@@ -64,18 +64,18 @@ final class BackgroundKeepAlive: @unchecked Sendable {
         nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil) { note in
             let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
             let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue).joined(separator: ",")
-            DiagnosticsLog.log("音訊路由改變 reason=\(Self.routeReason(raw)) 輸出=\(outputs)")
+            DiagnosticsLog.log("Audio route changed reason=\(Self.routeReason(raw)) outputs=\(outputs)")
         }
         // AVAudioEngine stops automatically when the audio configuration changes and must be restarted.
         // Otherwise iOS suspends the app within seconds, the registration expires, and the PBX answers calls with "extension not found"
         nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
-            DiagnosticsLog.log("音訊引擎組態改變（引擎已被系統停止）")
-            self?.queue.async { self?.restartIfWanted(reason: "組態改變") }
+            DiagnosticsLog.log("Audio engine configuration changed (engine stopped by the system)")
+            self?.queue.async { self?.restartIfWanted(reason: "configuration changed") }
         }
         // System audio services were reset
         nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil) { [weak self] _ in
-            DiagnosticsLog.log("⚠️ 系統音訊服務已重置")
-            self?.queue.async { self?.restartIfWanted(reason: "音訊服務重置") }
+            DiagnosticsLog.log("⚠️ System audio services were reset")
+            self?.queue.async { self?.restartIfWanted(reason: "audio services reset") }
         }
     }
 
@@ -84,13 +84,13 @@ final class BackgroundKeepAlive: @unchecked Sendable {
     /// Starts background standby (called when the app enters the background with no call). completion runs on the main thread and reports success.
     func start(completion: (@Sendable (Bool) -> Void)? = nil) {
         guard isEnabled else {
-            DiagnosticsLog.log("背景待機已在設定中關閉，不啟動保活")
+            DiagnosticsLog.log("Background standby is off in Settings; not starting keep-alive")
             completion.map { c in DispatchQueue.main.async { c(false) } }
             return
         }
         queue.async { [self] in
             wanted = true
-            let ok = startEngine(reason: "進入背景")
+            let ok = startEngine(reason: "entered background")
             completion.map { c in DispatchQueue.main.async { c(ok) } }
         }
     }
@@ -109,10 +109,10 @@ final class BackgroundKeepAlive: @unchecked Sendable {
                     try AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat,
                                                                     options: [.allowBluetoothHFP])
                 } catch {
-                    DiagnosticsLog.log("⚠️ 保活停止後恢復通話音訊設定失敗：\(Self.describe(error))")
+                    DiagnosticsLog.log("⚠️ Failed to restore call audio settings after stopping keep-alive: \(LogText.describe(error))")
                 }
             }
-            if wasWanted { DiagnosticsLog.log("保活停止（\(reason)）") }
+            if wasWanted { DiagnosticsLog.log("Keep-alive stopped (\(reason))") }
             completion.map { c in DispatchQueue.main.async { c() } }
         }
     }
@@ -122,13 +122,13 @@ final class BackgroundKeepAlive: @unchecked Sendable {
         queue.async { [self] in
             var status: String
             if !wanted {
-                status = "未啟用"
+                status = "not enabled"
             } else if engine.isRunning && player.isPlaying {
-                status = "執行中"
+                status = "running"
             } else {
-                DiagnosticsLog.log("⚠️ 心跳發現保活已停止（engine=\(engine.isRunning) player=\(player.isPlaying)），重新啟動")
+                DiagnosticsLog.log("⚠️ Heartbeat: keep-alive had stopped (engine=\(engine.isRunning) player=\(player.isPlaying)); restarting")
                 isRunning = false
-                status = startEngine(reason: "心跳檢查") ? "已重新啟動" : "重新啟動失敗"
+                status = startEngine(reason: "heartbeat check") ? "restarted" : "restart failed"
             }
             completion.map { c in DispatchQueue.main.async { c(status) } }
         }
@@ -140,7 +140,7 @@ final class BackgroundKeepAlive: @unchecked Sendable {
         guard wanted else { return }
         isRunning = false
         restartCount += 1
-        _ = startEngine(reason: "\(reason)，第 \(restartCount) 次重啟")
+        _ = startEngine(reason: "\(reason), restart #\(restartCount)")
     }
 
     @discardableResult
@@ -155,7 +155,7 @@ final class BackgroundKeepAlive: @unchecked Sendable {
                                     options: [.mixWithOthers, .allowBluetoothHFP, .defaultToSpeaker])
             try session.setActive(true)
         } catch {
-            DiagnosticsLog.log("❌ 保活啟動失敗（\(reason)）：AVAudioSession 啟用錯誤 \(Self.describe(error))")
+            DiagnosticsLog.log("❌ Keep-alive failed to start (\(reason)): AVAudioSession activation error \(LogText.describe(error))")
             return false
         }
         do {
@@ -165,28 +165,23 @@ final class BackgroundKeepAlive: @unchecked Sendable {
             try engine.start()
             player.play()
             isRunning = true
-            DiagnosticsLog.log("保活啟動成功（\(reason)）取樣率=\(Int(session.sampleRate)) 輸出=\(session.currentRoute.outputs.map(\.portType.rawValue).joined(separator: ","))")
+            DiagnosticsLog.log("Keep-alive started (\(reason)) sampleRate=\(Int(session.sampleRate)) outputs=\(session.currentRoute.outputs.map(\.portType.rawValue).joined(separator: ","))")
             return true
         } catch {
-            DiagnosticsLog.log("❌ 保活啟動失敗（\(reason)）：AVAudioEngine 錯誤 \(Self.describe(error))")
+            DiagnosticsLog.log("❌ Keep-alive failed to start (\(reason)): AVAudioEngine error \(LogText.describe(error))")
             return false
         }
     }
 
-    private static func describe(_ error: Error) -> String {
-        let ns = error as NSError
-        return "\(ns.domain) \(ns.code) \(ns.localizedDescription)"
-    }
-
     private static func routeReason(_ raw: UInt) -> String {
         switch AVAudioSession.RouteChangeReason(rawValue: raw) {
-        case .newDeviceAvailable: return "新裝置"
-        case .oldDeviceUnavailable: return "裝置移除"
-        case .categoryChange: return "類別改變"
-        case .override: return "覆寫"
-        case .wakeFromSleep: return "喚醒"
-        case .noSuitableRouteForCategory: return "無可用路由"
-        case .routeConfigurationChange: return "路由組態改變"
+        case .newDeviceAvailable: return "new device"
+        case .oldDeviceUnavailable: return "device removed"
+        case .categoryChange: return "category change"
+        case .override: return "override"
+        case .wakeFromSleep: return "wake from sleep"
+        case .noSuitableRouteForCategory: return "no suitable route"
+        case .routeConfigurationChange: return "route configuration change"
         default: return "\(raw)"
         }
     }

@@ -52,15 +52,19 @@ typedef NS_ENUM(NSInteger, RedezPjsuaTransport) {
 /// pjsua event callbacks. All methods are called on the main thread.
 @protocol RedezPjsuaDelegate <NSObject>
 /// Registration state changed. code is the SIP status code; expires of 0 means signed out.
+/// logReason is the English version of the reason, for the diagnostics log.
 - (void)pjsuaRegistrationChangedWithCode:(NSInteger)code
                                   reason:(NSString *)reason
+                               logReason:(NSString *)logReason
                                  expires:(NSInteger)expires;
 /// Call state changed (including incoming calls). lastCode/lastReason are the last SIP status received.
+/// logReason is the English version of the reason, for the diagnostics log.
 - (void)pjsuaCall:(NSInteger)callId
      changedPhase:(RedezPjsuaCallPhase)phase
            remote:(NSString *)remote
          lastCode:(NSInteger)lastCode
-       lastReason:(NSString *)lastReason;
+       lastReason:(NSString *)lastReason
+        logReason:(NSString *)logReason;
 /// Media state changed: held is YES when either side has put the call on hold.
 - (void)pjsuaCall:(NSInteger)callId mediaHeld:(BOOL)held;
 /// SIP MESSAGE received. from is the raw From header value, e.g. "1002" <sip:1002@pbx>.

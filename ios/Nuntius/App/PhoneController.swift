@@ -66,7 +66,7 @@ final class PhoneController: ObservableObject {
         engine.delegate = self
         do { try engine.start() } catch {
             lastError = error.localizedDescription
-            DiagnosticsLog.log("❌ SIP 引擎啟動失敗：\(error.localizedDescription)")
+            DiagnosticsLog.log("❌ SIP engine failed to start: \(LogText.describe(error))")
         }
         applyCallKitSetting()
         contacts.onChange = { [weak self] in self?.contactsRevision += 1 }
@@ -76,7 +76,7 @@ final class PhoneController: ObservableObject {
         scheduleBLFRefreshTimer()
         if let (acc, pwd) = store.load() {
             account = acc
-            if !isRegistrationEnabled { DiagnosticsLog.log("啟動：「註冊此分機」已關閉，不註冊") }
+            if !isRegistrationEnabled { DiagnosticsLog.log("Launch: \"Register this extension\" is off; not registering") }
             connect(acc, password: pwd)
         }
     }
@@ -109,12 +109,12 @@ final class PhoneController: ObservableObject {
     private func networkPathChanged(_ signature: String, satisfied: Bool) {
         defer { lastPathSignature = signature }
         if signature != lastPathSignature {
-            DiagnosticsLog.log("網路路徑：\(satisfied ? "可用" : "離線") [\(signature)]（先前 [\(lastPathSignature ?? "無")]）")
+            DiagnosticsLog.log("Network path: \(satisfied ? "available" : "offline") [\(signature)] (previously [\(lastPathSignature ?? "none")])")
         }
         guard let last = lastPathSignature, last != signature, satisfied, account != nil,
               isRegistrationEnabled else { return }
         // Wi‑Fi reconnected or the IP changed: the old SIP connection is dead, so rebuild it and register again right away
-        DiagnosticsLog.log("網路已變更，重建 SIP 連線並重新註冊")
+        DiagnosticsLog.log("Network changed; rebuilding SIP connection and re-registering")
         engine.networkChanged()
     }
 
@@ -123,22 +123,22 @@ final class PhoneController: ObservableObject {
         if inBackground {
             // Log a background heartbeat: a gap in the log means iOS suspended or terminated the app at that point
             let remaining = UIApplication.shared.backgroundTimeRemaining
-            let remainText = remaining > 100_000 ? "不限（音訊保活中）" : "\(Int(remaining)) 秒"
-            let reg = registration.label, pjOK = engine.isRegistered
+            let remainText = remaining > 100_000 ? "unlimited (audio keep-alive)" : "\(Int(remaining)) s"
+            let reg = registration.logLabel, pjOK = engine.isRegistered
             keepAlive.ensureRunning { status in
-                DiagnosticsLog.log("背景心跳：註冊=\(reg) 引擎註冊=\(pjOK) 保活=\(status) 背景剩餘時間=\(remainText)")
+                DiagnosticsLog.log("Background heartbeat: registration=\(reg) engineRegistered=\(pjOK) keepAlive=\(status) backgroundTimeRemaining=\(remainText)")
             }
         }
         switch registration {
         case .ok:
             if !engine.isRegistered {
-                DiagnosticsLog.log("心跳發現引擎已不在註冊狀態，重新送出 REGISTER")
+                DiagnosticsLog.log("Heartbeat: engine is no longer registered; sending REGISTER again")
                 engine.refreshRegistration()
             }
         case .progress:
             break
         default:
-            DiagnosticsLog.log("心跳：註冊狀態為「\(registration.label)」，重新註冊")
+            DiagnosticsLog.log("Heartbeat: registration state is \"\(registration.logLabel)\"; re-registering")
             reRegister()   // Failed or signed out: register again
         }
     }
@@ -163,14 +163,14 @@ final class PhoneController: ObservableObject {
         // Request a little background time so the silent audio is really playing before iOS suspends the app
         var task = UIBackgroundTaskIdentifier.invalid
         task = UIApplication.shared.beginBackgroundTask(withName: "RedezKeepAliveStart") {
-            DiagnosticsLog.log("⚠️ 啟動保活的背景任務逾時")
+            DiagnosticsLog.log("⚠️ Background task for starting keep-alive timed out")
             UIApplication.shared.endBackgroundTask(task)
             task = .invalid
         }
         keepAlive.start { [weak self] ok in
             Task { @MainActor in
                 if !ok, self?.inBackground == true {
-                    DiagnosticsLog.log("⚠️ 背景保活未啟動，App 可能在數秒後被 iOS 暫停，屆時將收不到來電")
+                    DiagnosticsLog.log("⚠️ Background keep-alive did not start; iOS may suspend the app within seconds, and calls will not come in")
                 }
                 // If not registered, register again while the app is still running
                 if let self, self.inBackground, self.registration != .ok, self.registration != .progress {
@@ -184,7 +184,7 @@ final class PhoneController: ObservableObject {
     /// App returned to the foreground: stop background standby, and register again if the registration was lost
     func enterForeground() {
         inBackground = false
-        keepAlive.stop(reason: "回到前景")
+        keepAlive.stop(reason: "returned to foreground")
         guard account != nil, isRegistrationEnabled else { return }
         if registration == .ok {
             engine.refreshRegistration()
@@ -245,7 +245,7 @@ final class PhoneController: ObservableObject {
         }
         isRegistrationEnabled = enabled
         store.isRegistrationEnabled = enabled
-        DiagnosticsLog.log("使用者\(enabled ? "開啟" : "關閉")「註冊此分機」\(inBackground ? "（背景）" : "")")
+        DiagnosticsLog.log("User turned \(enabled ? "on" : "off") \"Register this extension\"\(inBackground ? " (background)" : "")")
         if enabled {
             reRegister()   // BLF resubscribes automatically once registration succeeds
             if inBackground, activeCall == nil, account != nil { keepAlive.start() }
@@ -255,7 +255,7 @@ final class PhoneController: ObservableObject {
             registration = .disabled
             resetBLFStates()
             resetVoicemail()
-            keepAlive.stop(reason: "停用註冊")
+            keepAlive.stop(reason: "registration turned off")
         }
     }
 
@@ -272,7 +272,7 @@ final class PhoneController: ObservableObject {
         resetBLFStates()
         engine.setBLF(acc.blfEntries.map(\.number))
         do { try engine.register(account: acc, password: password) }
-        catch { registration = .failed(error.localizedDescription) }
+        catch { registration = .failed(error.localizedDescription, log: LogText.describe(error)) }
     }
 
     // MARK: Voicemail (MWI)
@@ -283,7 +283,7 @@ final class PhoneController: ObservableObject {
     func callVoicemail() {
         let n = voicemailSettings.trimmedNumber
         guard !n.isEmpty else { lastError = tr("尚未設定語音信箱號碼，請到「更多 → 語音信箱」設定。", "No voicemail number is set. Set it in More → Voicemail."); return }
-        DiagnosticsLog.log("撥打語音信箱：\(n)")
+        DiagnosticsLog.log("Calling voicemail: \(n)")
         dial(n)
     }
 
@@ -292,7 +292,7 @@ final class PhoneController: ObservableObject {
         guard isRegistrationEnabled else { lastError = Self.registrationDisabledMessage; return }
         guard registration == .ok else { lastError = tr("尚未完成註冊，無法查詢語音信箱", "Not registered yet; can’t check voicemail"); return }
         if engine.checkVoicemail() {
-            DiagnosticsLog.log("語音信箱：手動查詢")
+            DiagnosticsLog.log("Voicemail: manual check")
             if voicemail.summary == nil { voicemail = .checking }
         } else {
             lastError = tr("目前無法查詢語音信箱，請稍後再試", "Can’t check voicemail right now. Please try again later.")
@@ -308,7 +308,7 @@ final class PhoneController: ObservableObject {
         acc.voicemailSettings = s
         account = acc
         store.update(acc)
-        DiagnosticsLog.log("語音信箱號碼：\(s.number)")
+        DiagnosticsLog.log("Voicemail number: \(s.number)")
     }
 
     private func resetVoicemail() {
@@ -328,17 +328,17 @@ final class PhoneController: ObservableObject {
             // If a summary already exists (e.g. from a NOTIFY the PBX sent on its own), keep it and just log this
             if voicemail.summary == nil {
                 let text = VoicemailEvent.explain(reason)
-                if voicemail != .unavailable(text) { DiagnosticsLog.log("語音信箱：\(text)") }
+                if voicemail != .unavailable(text) { DiagnosticsLog.log("Voicemail: \(event.logDescription)") }
                 voicemail = .unavailable(text)
             } else {
-                DiagnosticsLog.log("語音信箱訂閱終止（保留最後留言數）：\(reason)")
+                DiagnosticsLog.log("Voicemail subscription ended (keeping last message count): \(reason)")
             }
         case .summary(let summary, let solicited):
             let newCount = summary.effectiveNewCount
             if voicemail.summary != summary {
-                DiagnosticsLog.log("語音信箱：新留言 \(summary.newCount.map(String.init) ?? "?")、"
-                                   + "舊留言 \(summary.oldCount.map(String.init) ?? "?")"
-                                   + "（\(solicited ? "查詢回應" : "PBX 主動通知")）")
+                DiagnosticsLog.log("Voicemail: new \(summary.newCount.map(String.init) ?? "?"), "
+                                   + "old \(summary.oldCount.map(String.init) ?? "?")"
+                                   + " (\(solicited ? "query response" : "unsolicited PBX notify"))")
             }
             voicemail = .summary(summary, updated: now)
             // More new messages (the first summary doesn't alert, so opening the app doesn't trigger a notification every time)
@@ -384,7 +384,7 @@ final class PhoneController: ObservableObject {
 
     func setBLFRefreshInterval(_ interval: BLFRefreshInterval) {
         guard interval != blfRefreshInterval else { return }
-        DiagnosticsLog.log("分機狀態自動更新：\(blfRefreshInterval.label) → \(interval.label)")
+        DiagnosticsLog.log("Extension status auto-refresh: \(blfRefreshInterval.logLabel) → \(interval.logLabel)")
         blfRefreshInterval = interval
         interval.save(to: settingsDefaults)
         scheduleBLFRefreshTimer()
@@ -422,8 +422,8 @@ final class PhoneController: ObservableObject {
         // Log only problems (recreated or failed), and each one only once, so a 15-second refresh doesn't flood the diagnostics log
         let problem = report.problemSignature
         if problem != lastBLFProblem {
-            if let problem { DiagnosticsLog.log("分機狀態更新（\(trigger.rawValue)）：\(problem)") }
-            else if lastBLFProblem != nil { DiagnosticsLog.log("分機狀態更新：已恢復正常") }
+            if let problem { DiagnosticsLog.log("Extension status refresh (\(trigger.logName)): \(problem)") }
+            else if lastBLFProblem != nil { DiagnosticsLog.log("Extension status refresh: back to normal") }
             lastBLFProblem = problem
         }
         return true
@@ -473,7 +473,7 @@ final class PhoneController: ObservableObject {
             lastError = tr("尚未設定指定代接前綴（更多 → 代接設定）", "No directed pickup prefix is set (More → Pickup Settings)")
             return
         }
-        DiagnosticsLog.log("代接：撥 \(code)")
+        DiagnosticsLog.log("Pickup: dialing \(code)")
         dial(code)
     }
 
@@ -520,7 +520,7 @@ final class PhoneController: ObservableObject {
     func dialFromSystem(_ number: String, source: String) {
         let n = number.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty else { return }
-        DiagnosticsLog.log("\(source) 要求撥號：\(n)")
+        DiagnosticsLog.log("Dial requested by \(source): \(n)")
         guard account != nil else { lastError = tr("尚未設定分機帳號，無法撥號", "No extension account is set up; can’t call"); return }
         guard isRegistrationEnabled else { lastError = Self.registrationDisabledMessage; return }
         if registration == .ok { dial(n); return }
@@ -609,7 +609,7 @@ final class PhoneController: ObservableObject {
         guard new != old else { return }
         nativeSettings = new
         new.save(to: settingsDefaults)
-        DiagnosticsLog.log("原生整合設定：\(new.changes(from: old).joined(separator: "、"))")
+        DiagnosticsLog.log("Integration settings: \(new.changes(from: old).joined(separator: ", "))")
 
         if new.contactNames != old.contactNames {
             if new.contactNames {
@@ -621,7 +621,7 @@ final class PhoneController: ObservableObject {
         if new.callKitEnabled != old.callKitEnabled || new.effectiveShowInRecents != old.effectiveShowInRecents {
             if activeCall != nil {
                 hasPendingNativeChange = true
-                DiagnosticsLog.log("通話中：原生通話畫面設定將於通話結束後套用")
+                DiagnosticsLog.log("Call in progress: the native call screen setting will be applied after the call ends")
             } else {
                 applyCallKitSetting()
             }
@@ -636,8 +636,8 @@ final class PhoneController: ObservableObject {
         if nativeSettings.callKitEnabled {
             callKit = CallKitManager(engine: engine, includesCallsInRecents: nativeSettings.effectiveShowInRecents)
         }
-        DiagnosticsLog.log("通話介面：\(callKit == nil ? "App 內通話畫面（不使用 CallKit）" : "iPhone 原生通話畫面（CallKit）")"
-                           + "，通話記錄=\(nativeSettings.effectiveShowInRecents ? "顯示" : "不顯示")")
+        DiagnosticsLog.log("Call UI: \(callKit == nil ? "in-app call screen (no CallKit)" : "native iPhone call screen (CallKit)")"
+                           + "; show in Recents=\(nativeSettings.effectiveShowInRecents ? "on" : "off")")
     }
 
     /// Lets tests check whether CallKit is in use
@@ -733,7 +733,7 @@ extension PhoneController: SIPEngineDelegate {
                 return
             }
             if self.registration != state {
-                DiagnosticsLog.log("註冊狀態：\(self.registration.label) → \(state.label)\(self.inBackground ? "（背景）" : "")")
+                DiagnosticsLog.log("Registration: \(self.registration.logLabel) → \(state.logLabel)\(self.inBackground ? " (background)" : "")")
             }
             self.registration = state
             if state == .ok {
@@ -771,12 +771,12 @@ extension PhoneController: SIPEngineDelegate {
             if let prev = activeCall, prev.id == c.id { c.isSpeaker = prev.isSpeaker }
             switch c.state {
             case .incoming:
-                DiagnosticsLog.log("來電：\(c.remote)\(inBackground ? "（背景）" : "")\(callKit == nil ? "（App 內畫面）" : "")")
+                DiagnosticsLog.log("Incoming call: \(LogText.party(c.remote))\(inBackground ? " (background)" : "")\(callKit == nil ? " (in-app screen)" : "")")
                 activeCall = c
                 let name = displayName(for: c.remote)
                 if callKit != nil {
                     // Stop the background silent audio first and hand audio over to CallKit, then show the native incoming call screen
-                    keepAlive.stop(reason: "來電") { [weak self] in
+                    keepAlive.stop(reason: "incoming call") { [weak self] in
                         Task { @MainActor in self?.callKit?.reportIncoming(id: c.id, from: c.remote, name: name) }
                     }
                 } else if inBackground {
@@ -791,7 +791,7 @@ extension PhoneController: SIPEngineDelegate {
                 appAudio.removeIncomingNotification()
                 activeCall = c
             case .ended(let reason):
-                DiagnosticsLog.log("通話結束：\(c.remote)\(reason.map { "（\($0)）" } ?? "")")
+                DiagnosticsLog.log("Call ended: \(LogText.party(c.remote))\(c.endReasonForLog.map { " (\($0))" } ?? "")")
                 callKit?.reportEnded(id: c.id, failed: reason != nil)
                 appAudio.stopRinging()
                 appAudio.removeIncomingNotification()
@@ -814,7 +814,7 @@ extension PhoneController: SIPEngineDelegate {
     nonisolated func engine(_ engine: SIPEngine, didReceive message: SIPTextMessage) {
         Task { @MainActor in
             self.messages.append(message)
-            DiagnosticsLog.log("收到訊息：來自 \(message.peer)\(self.inBackground ? "（背景）" : "")")
+            DiagnosticsLog.log("Message received from \(LogText.party(message.peer))\(self.inBackground ? " (background)" : "")")
             let viewing = !self.inBackground && self.activeChatPeer == message.peer
             if viewing {
                 self.markRead(message.peer)

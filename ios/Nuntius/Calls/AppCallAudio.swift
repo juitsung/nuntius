@@ -26,7 +26,7 @@ final class AppCallAudio {
             audioActive = true
             engine.audioSessionActivated(true)
         } catch {
-            DiagnosticsLog.log("⚠️ 啟用通話音訊失敗：\(error.localizedDescription)")
+            DiagnosticsLog.log("⚠️ Failed to activate call audio: \(LogText.describe(error))")
         }
     }
 
@@ -66,7 +66,7 @@ final class AppCallAudio {
         content.interruptionLevel = .timeSensitive   // Without the entitlement, iOS automatically falls back to a regular notification
         let request = UNNotificationRequest(identifier: Self.notificationId, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { err in
-            if let err { DiagnosticsLog.log("⚠️ 來電通知失敗：\(err.localizedDescription)") }
+            if let err { DiagnosticsLog.log("⚠️ Incoming call notification failed: \(LogText.describe(err))") }
         }
     }
 

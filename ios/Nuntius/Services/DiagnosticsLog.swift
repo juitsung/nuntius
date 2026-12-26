@@ -40,7 +40,7 @@ final class DiagnosticsLog: @unchecked Sendable {
         queue.async { [self] in
             let line = "\(formatter.string(from: now))  \(message)\n"
             #if DEBUG
-            print("[診斷] \(message)")
+            print("[diag] \(message)")
             #endif
             write(Data(line.utf8))
         }
@@ -68,7 +68,7 @@ final class DiagnosticsLog: @unchecked Sendable {
         guard let data = try? Data(contentsOf: url), data.count > maxBytes / 2 else { return }
         var tail = data.suffix(maxBytes / 2)
         if let nl = tail.firstIndex(of: UInt8(ascii: "\n")) { tail = tail[tail.index(after: nl)...] }
-        let header = Data("（較舊的記錄已自動刪除）\n".utf8)
+        let header = Data("(Older entries were removed automatically)\n".utf8)
         try? (header + tail).write(to: url, options: .atomic)
         try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
                                                ofItemAtPath: url.path)
@@ -111,22 +111,22 @@ final class AppLifecycleDiagnostics: NSObject, MXMetricManagerSubscriber {
         let build = info?["CFBundleVersion"] as? String ?? "?"
         let appState: String = {
             switch UIApplication.shared.applicationState {
-            case .active: return "前景"
-            case .inactive: return "非作用中"
-            case .background: return "背景"
-            @unknown default: return "未知"
+            case .active: return "foreground"
+            case .inactive: return "inactive"
+            case .background: return "background"
+            @unknown default: return "unknown"
             }
         }()
-        DiagnosticsLog.log("===== App 啟動 v\(version)(\(build)) pid=\(ProcessInfo.processInfo.processIdentifier) 啟動時狀態=\(appState) iOS \(UIDevice.current.systemVersion) =====")
+        DiagnosticsLog.log("===== App launch v\(version)(\(build)) pid=\(ProcessInfo.processInfo.processIdentifier) state=\(appState) iOS \(UIDevice.current.systemVersion) =====")
 
         let defaults = UserDefaults.standard
         switch defaults.string(forKey: Self.lastStateKey) {
         case "background":
-            DiagnosticsLog.log("⚠️ 上次 App 在「背景」時結束，未收到正常結束通知：可能被系統回收（記憶體/看門狗）、被 Xcode 停止、當機，或被使用者從多工畫面滑掉")
+            DiagnosticsLog.log("⚠️ Last run ended in the background without a normal termination notice: possibly reclaimed by the system (memory/watchdog), stopped by Xcode, crashed, or swiped away in the app switcher")
         case "foreground":
-            DiagnosticsLog.log("⚠️ 上次 App 在「前景」時結束，未收到正常結束通知：可能當機、被看門狗終止或被 Xcode 停止")
+            DiagnosticsLog.log("⚠️ Last run ended in the foreground without a normal termination notice: possibly crashed, killed by the watchdog, or stopped by Xcode")
         case "terminated":
-            DiagnosticsLog.log("上次 App 正常結束（收到 willTerminate）")
+            DiagnosticsLog.log("Last run ended normally (willTerminate received)")
         default:
             break
         }
@@ -147,40 +147,40 @@ final class AppLifecycleDiagnostics: NSObject, MXMetricManagerSubscriber {
     }
 
     @objc private func willTerminate() {
-        DiagnosticsLog.log("App 即將結束（willTerminate）")
+        DiagnosticsLog.log("App will terminate (willTerminate)")
         markState("terminated")
     }
-    @objc private func memoryWarning() { DiagnosticsLog.log("⚠️ 收到記憶體不足警告") }
-    @objc private func locked() { DiagnosticsLog.log("螢幕已鎖定（受保護資料不可用）") }
-    @objc private func unlocked() { DiagnosticsLog.log("螢幕已解鎖（受保護資料可用）") }
+    @objc private func memoryWarning() { DiagnosticsLog.log("⚠️ Memory warning received") }
+    @objc private func locked() { DiagnosticsLog.log("Screen locked (protected data unavailable)") }
+    @objc private func unlocked() { DiagnosticsLog.log("Screen unlocked (protected data available)") }
 
     // MARK: MetricKit (exit reasons and crash/hang reports collected by the system; usually delivered the next day or at the next launch)
     nonisolated func didReceive(_ payloads: [MXMetricPayload]) {
         for p in payloads {
             guard let exits = p.applicationExitMetrics else { continue }
             let bg = exits.backgroundExitData, fg = exits.foregroundExitData
-            DiagnosticsLog.log("MetricKit 結束統計 \(p.timeStampBegin.formatted())–\(p.timeStampEnd.formatted())："
-                + "背景[正常 \(bg.cumulativeNormalAppExitCount)、記憶體上限 \(bg.cumulativeMemoryResourceLimitExitCount)、"
-                + "記憶體壓力 \(bg.cumulativeMemoryPressureExitCount)、CPU \(bg.cumulativeCPUResourceLimitExitCount)、"
-                + "看門狗 \(bg.cumulativeAppWatchdogExitCount)、背景任務逾時 \(bg.cumulativeBackgroundTaskAssertionTimeoutExitCount)、"
-                + "鎖定檔案 \(bg.cumulativeSuspendedWithLockedFileExitCount)、當機 \(bg.cumulativeBadAccessExitCount + bg.cumulativeIllegalInstructionExitCount)、"
-                + "異常 \(bg.cumulativeAbnormalExitCount)] "
-                + "前景[正常 \(fg.cumulativeNormalAppExitCount)、看門狗 \(fg.cumulativeAppWatchdogExitCount)、"
-                + "記憶體 \(fg.cumulativeMemoryResourceLimitExitCount)、當機 \(fg.cumulativeBadAccessExitCount + fg.cumulativeIllegalInstructionExitCount)、"
-                + "異常 \(fg.cumulativeAbnormalExitCount)]")
+            DiagnosticsLog.log("MetricKit exit counts \(LogText.date(p.timeStampBegin))–\(LogText.date(p.timeStampEnd)): "
+                + "background[normal \(bg.cumulativeNormalAppExitCount), memory limit \(bg.cumulativeMemoryResourceLimitExitCount), "
+                + "memory pressure \(bg.cumulativeMemoryPressureExitCount), CPU \(bg.cumulativeCPUResourceLimitExitCount), "
+                + "watchdog \(bg.cumulativeAppWatchdogExitCount), background task timeout \(bg.cumulativeBackgroundTaskAssertionTimeoutExitCount), "
+                + "locked file \(bg.cumulativeSuspendedWithLockedFileExitCount), crash \(bg.cumulativeBadAccessExitCount + bg.cumulativeIllegalInstructionExitCount), "
+                + "abnormal \(bg.cumulativeAbnormalExitCount)] "
+                + "foreground[normal \(fg.cumulativeNormalAppExitCount), watchdog \(fg.cumulativeAppWatchdogExitCount), "
+                + "memory \(fg.cumulativeMemoryResourceLimitExitCount), crash \(fg.cumulativeBadAccessExitCount + fg.cumulativeIllegalInstructionExitCount), "
+                + "abnormal \(fg.cumulativeAbnormalExitCount)]")
         }
     }
 
     nonisolated func didReceive(_ payloads: [MXDiagnosticPayload]) {
         for p in payloads {
             for c in p.crashDiagnostics ?? [] {
-                DiagnosticsLog.log("MetricKit 當機報告：exception=\(c.exceptionType?.stringValue ?? "-") signal=\(c.signal?.stringValue ?? "-") 原因=\(c.terminationReason ?? "-")")
+                DiagnosticsLog.log("MetricKit crash report: exception=\(c.exceptionType?.stringValue ?? "-") signal=\(c.signal?.stringValue ?? "-") reason=\(c.terminationReason ?? "-")")
             }
             for h in p.hangDiagnostics ?? [] {
-                DiagnosticsLog.log("MetricKit 卡頓報告：持續 \(h.hangDuration.formatted())")
+                DiagnosticsLog.log("MetricKit hang report: duration \(LogText.duration(h.hangDuration))")
             }
             for c in p.cpuExceptionDiagnostics ?? [] {
-                DiagnosticsLog.log("MetricKit CPU 例外：CPU 時間 \(c.totalCPUTime.formatted())")
+                DiagnosticsLog.log("MetricKit CPU exception: CPU time \(LogText.duration(c.totalCPUTime))")
             }
         }
     }

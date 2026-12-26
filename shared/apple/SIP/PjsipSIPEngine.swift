@@ -66,7 +66,7 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
 
     func call(_ number: String) throws -> UUID {
         guard let account else {
-            throw NSError(domain: "Redez", code: 1, userInfo: [NSLocalizedDescriptionKey: tr("尚未設定帳號", "No account is set up")])
+            throw Self.error(1, "尚未設定帳號", "No account is set up")
         }
         let callId = try makeCall(to: Self.targetURI(number, account: account))
         let id = UUID()
@@ -79,7 +79,7 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
         var error: NSError?
         let callId = pj.makeCall(uri, error: &error)
         if callId < 0 {
-            throw error ?? NSError(domain: "Redez", code: 2, userInfo: [NSLocalizedDescriptionKey: tr("撥號失敗", "Call failed")])
+            throw error ?? Self.error(2, "撥號失敗", "Call failed")
         }
         return callId
     }
@@ -159,7 +159,7 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
     // MARK: SIP MESSAGE
     func sendMessage(_ text: String, to number: String) throws {
         guard let account else {
-            throw NSError(domain: "Redez", code: 1, userInfo: [NSLocalizedDescriptionKey: tr("尚未設定帳號", "No account is set up")])
+            throw Self.error(1, "尚未設定帳號", "No account is set up")
         }
         try pj.sendMessage(text, to: Self.targetURI(number, account: account))
     }
@@ -170,7 +170,7 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
 
     func sendMessage(_ text: String, to number: String, messageID: UUID) throws {
         guard let account else {
-            throw NSError(domain: "Redez", code: 1, userInfo: [NSLocalizedDescriptionKey: tr("尚未設定帳號", "No account is set up")])
+            throw Self.error(1, "尚未設定帳號", "No account is set up")
         }
         let token = nextMessageToken
         nextMessageToken += 1
@@ -184,6 +184,12 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
     }
 
     // MARK: - Helpers
+
+    /// Error with localized text for the UI and English text for the diagnostics log (NSDebugDescriptionErrorKey, see LogText.describe)
+    private static func error(_ code: Int, _ zh: String, _ en: String) -> NSError {
+        NSError(domain: "Redez", code: code,
+                userInfo: [NSLocalizedDescriptionKey: tr(zh, en), NSDebugDescriptionErrorKey: en])
+    }
 
     private func callId(for id: UUID) -> Int? {
         idByCall.first(where: { $0.value == id })?.key
@@ -206,6 +212,9 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
         delegate?.engine(self, callChanged: c)
     }
 
+    /// Shown when the other party's number is missing (logged as "unknown", see LogText.party)
+    static let unknownUser = "未知"
+
     /// Extracts the extension number from a string like `"Display Name" <sip:1002@pbx.example.com>`.
     static func username(fromSIP value: String) -> String {
         var s = Substring(value)
@@ -219,25 +228,26 @@ final class PjsipSIPEngine: NSObject, SIPEngine {
         if let at = s.firstIndex(of: "@") { s = s[..<at] }
         if let semi = s.firstIndex(of: ";") { s = s[..<semi] }
         let result = s.trimmingCharacters(in: .whitespaces)
-        return result.isEmpty ? "未知" : result
+        return result.isEmpty ? unknownUser : result
     }
 }
 
 // MARK: - RedezPjsuaDelegate (main thread)
 extension PjsipSIPEngine: RedezPjsuaDelegate {
-    func pjsuaRegistrationChanged(withCode code: Int, reason: String, expires: Int) {
-        DiagnosticsLog.log("SIP 註冊回應：\(code) \(reason) expires=\(expires)")
+    func pjsuaRegistrationChanged(withCode code: Int, reason: String, logReason: String, expires: Int) {
+        DiagnosticsLog.log("SIP registration response: \(code) \(logReason) expires=\(expires)")
         let state: RegistrationState
         switch code {
         case 200..<300: state = expires > 0 ? .ok : .cleared
         case 100..<200: state = .progress
-        default: state = .failed(code > 0 ? "\(code) \(reason)" : reason)
+        default: state = .failed(code > 0 ? "\(code) \(reason)" : reason,
+                                 log: code > 0 ? "\(code) \(logReason)" : logReason)
         }
         delegate?.engine(self, registrationChanged: state)
     }
 
     func pjsuaCall(_ callId: Int, changedPhase phase: RedezPjsuaCallPhase,
-                   remote: String, lastCode: Int, lastReason: String) {
+                   remote: String, lastCode: Int, lastReason: String, logReason: String) {
         let id: UUID
         if let existing = idByCall[callId] {
             id = existing
@@ -267,6 +277,7 @@ extension PjsipSIPEngine: RedezPjsuaDelegate {
             // A normal hangup (BYE/CANCEL/2xx) has no reason; other failures include the SIP status code
             let normal = lastCode < 300 || lastCode == 487
             info.state = .ended(normal ? nil : "\(lastCode) \(lastReason)")
+            info.endReasonForLog = normal ? nil : "\(lastCode) \(logReason)"
             idByCall[callId] = nil
             calls[id] = nil
             delegate?.engine(self, callChanged: info)
@@ -294,7 +305,7 @@ extension PjsipSIPEngine: RedezPjsuaDelegate {
         let previous = blfLastState[number]
         if case .offline(let reason) = state, previous != state {
             // Don't log the same reason again (e.g. an extension without a hint gets a 404 on every retry)
-            DiagnosticsLog.log("BLF \(number) 訂閱終止：\(reason ?? "未知原因")")
+            DiagnosticsLog.log("BLF \(number) subscription ended: \(reason ?? "unknown reason")")
         }
         // When resubscribing, pjsua reports SENT/ACCEPTED (= unknown) first: keep the existing lamp state until the NOTIFY arrives
         if state == .unknown, let previous, previous != .unknown { return }
@@ -304,7 +315,7 @@ extension PjsipSIPEngine: RedezPjsuaDelegate {
 
     func pjsuaVoicemailSummary(_ body: String, solicited: Bool) {
         guard let summary = VoicemailSummary.parse(body) else {
-            DiagnosticsLog.log("語音信箱：無法解析 PBX 通知內容：\(body.replacingOccurrences(of: "\r\n", with: " | "))")
+            DiagnosticsLog.log("Voicemail: could not parse the PBX notification: \(body.replacingOccurrences(of: "\r\n", with: " | "))")
             return
         }
         delegate?.engine(self, voicemail: .summary(summary, solicited: solicited))
@@ -325,7 +336,7 @@ extension PjsipSIPEngine: RedezPjsuaDelegate {
         guard let id = messageTokens.removeValue(forKey: token) else { return }
         let error: String? = (200..<300).contains(code) ? nil
             : (code == 404 || code == 480 ? tr("對方目前無法接收（\(code) \(reason)）", "Recipient is unavailable (\(code) \(reason))") : "\(code) \(reason)")
-        if let error { DiagnosticsLog.log("訊息未送達：\(error)") }
+        if error != nil { DiagnosticsLog.log("Message not delivered: \(code) \(reason)") }
         delegate?.engine(self, messageID: id, deliveredWithError: error)
     }
 

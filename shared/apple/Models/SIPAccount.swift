@@ -83,7 +83,8 @@ struct NATSettings: Codable, Equatable {
 }
 
 enum RegistrationState: Equatable {
-    case none, progress, ok, cleared, failed(String)
+    /// failed: the first value is shown in the UI; log is the English text for the diagnostics log (taken from the first value if omitted)
+    case none, progress, ok, cleared, failed(String, log: String? = nil)
     /// The user turned off "Register this extension": the account is kept but not registered with the PBX
     case disabled
 
@@ -93,8 +94,21 @@ enum RegistrationState: Equatable {
         case .progress: return tr("註冊中…", "Registering…")
         case .ok: return tr("已註冊", "Registered")
         case .cleared: return tr("已登出", "Signed out")
-        case .failed(let r): return tr("註冊失敗：\(r)", "Registration failed: \(r)")
+        case .failed(let r, _): return tr("註冊失敗：\(r)", "Registration failed: \(r)")
         case .disabled: return tr("已停用", "Disabled")
+        }
+    }
+
+    /// English name for the diagnostics log (independent of the UI language)
+    var logLabel: String {
+        switch self {
+        case .none: return "Not registered"
+        case .progress: return "Registering"
+        case .ok: return "Registered"
+        case .cleared: return "Signed out"
+        case .failed(let r, let log):
+            return "Registration failed" + ((log ?? LogText.english(r)).map { ": \($0)" } ?? "")
+        case .disabled: return "Disabled"
         }
     }
 }

@@ -140,7 +140,7 @@ asterisk -rx "sip show subscriptions"  # Should show the app's extension (e.g., 
 asterisk -rx "sip show inuse"          # Shows whether callcounter/call-limit is working
 ```
 
-If `Watchers` is 0 or `sip show subscriptions` is empty, the app hasn't subscribed successfully. Go to "More → Diagnostics Log" and find the reason code in the `BLF` entry for the terminated subscription (log entries are in Chinese):
+If `Watchers` is 0 or `sip show subscriptions` is empty, the app hasn't subscribed successfully. Go to "More → Diagnostics Log" and find the reason code in the `BLF … subscription ended` entry:
 
 | Reason | What to do |
 |---|---|

@@ -44,19 +44,19 @@ static NSString *RedezTr(NSString *zh, NSString *en) {
     return english ? en : zh;
 }
 
-static NSError *RedezError(pj_status_t status, NSString *what) {
-    char buf[PJ_ERR_MSG_SIZE];
-    pj_strerror(status, buf, sizeof(buf));
-    NSString *msg = [NSString stringWithFormat:RedezTr(@"%@：%s", @"%@: %s"), what, buf];
-    return [NSError errorWithDomain:@"RedezPjsua"
-                               code:status
-                           userInfo:@{NSLocalizedDescriptionKey: msg}];
-}
-
-static NSError *RedezSimpleError(NSInteger code, NSString *msg) {
+/// NSLocalizedDescriptionKey follows the UI language; NSDebugDescriptionErrorKey is always English, for the diagnostics log.
+static NSError *RedezSimpleError(NSInteger code, NSString *zh, NSString *en) {
     return [NSError errorWithDomain:@"RedezPjsua"
                                code:code
-                           userInfo:@{NSLocalizedDescriptionKey: msg}];
+                           userInfo:@{NSLocalizedDescriptionKey: RedezTr(zh, en),
+                                      NSDebugDescriptionErrorKey: en}];
+}
+
+static NSError *RedezError(pj_status_t status, NSString *zh, NSString *en) {
+    char buf[PJ_ERR_MSG_SIZE];
+    pj_strerror(status, buf, sizeof(buf));
+    return RedezSimpleError(status, [NSString stringWithFormat:@"%@：%s", zh, buf],
+                            [NSString stringWithFormat:@"%@: %s", en, buf]);
 }
 
 /// Threads not created by PJSIP (e.g. the main thread or CallKit's queue) must be registered before calling pjsua.
@@ -193,7 +193,7 @@ typedef NS_ENUM(NSInteger, RedezBLFRefreshOutcome) {
 
     pj_status_t status = pjsua_create();
     if (status != PJ_SUCCESS) {
-        if (error) *error = RedezError(status, RedezTr(@"pjsua_create 失敗", @"pjsua_create failed"));
+        if (error) *error = RedezError(status, @"pjsua_create 失敗", @"pjsua_create failed");
         return NO;
     }
 
@@ -242,7 +242,7 @@ typedef NS_ENUM(NSInteger, RedezBLFRefreshOutcome) {
     status = pjsua_init(&cfg, &log, &media);
     if (status != PJ_SUCCESS) {
         pjsua_destroy();
-        if (error) *error = RedezError(status, RedezTr(@"pjsua_init 失敗", @"pjsua_init failed"));
+        if (error) *error = RedezError(status, @"pjsua_init 失敗", @"pjsua_init failed");
         return NO;
     }
 
@@ -254,19 +254,19 @@ typedef NS_ENUM(NSInteger, RedezBLFRefreshOutcome) {
     status = pjsua_transport_create(PJSIP_TRANSPORT_UDP, &tcfg, &udp);
     if (status != PJ_SUCCESS) {
         pjsua_destroy();
-        if (error) *error = RedezError(status, RedezTr(@"建立 UDP 傳輸失敗", @"Failed to create UDP transport"));
+        if (error) *error = RedezError(status, @"建立 UDP 傳輸失敗", @"Failed to create UDP transport");
         return NO;
     }
     status = pjsua_transport_create(PJSIP_TRANSPORT_TCP, &tcfg, &tcp);
     if (status != PJ_SUCCESS) {
-        PJ_LOG(2, (THIS_FILE, "建立 TCP 傳輸失敗，僅使用 UDP"));
+        PJ_LOG(2, (THIS_FILE, "Failed to create TCP transport; using UDP only"));
         tcp = PJSUA_INVALID_ID;
     }
 
     status = pjsua_start();
     if (status != PJ_SUCCESS) {
         pjsua_destroy();
-        if (error) *error = RedezError(status, RedezTr(@"pjsua_start 失敗", @"pjsua_start failed"));
+        if (error) *error = RedezError(status, @"pjsua_start 失敗", @"pjsua_start failed");
         return NO;
     }
 
@@ -336,7 +336,7 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
     }
     if (pjsua_call_get_count() > 0) {
         // Switching transports would drop the active call: keep the current one and apply the change at the next registration
-        PJ_LOG(3, (THIS_FILE, "通話中，暫不套用新的 STUN 設定"));
+        PJ_LOG(3, (THIS_FILE, "Call in progress; not applying the new STUN setting yet"));
         return self.transportSTUNUsable;
     }
 
@@ -361,7 +361,7 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
         }
         usable = (newId != PJSUA_INVALID_ID);
         if (!usable) {
-            PJ_PERROR(2, (THIS_FILE, status, "STUN 伺服器無法使用，改用本機位址：%s", buf));
+            PJ_PERROR(2, (THIS_FILE, status, "STUN server unavailable; using the local address: %s", buf));
         }
     }
     if (!usable) newId = self.baseUDPTransport;
@@ -376,7 +376,7 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
     // Set to nil on failure, so the next registration tries the same STUN server again
     self.transportSTUNServer = usable ? wanted : nil;
     self.transportSTUNUsable = usable;
-    PJ_LOG(3, (THIS_FILE, "SIP UDP 傳輸 id=%d（STUN：%s）", newId, usable ? "使用" : "不使用"));
+    PJ_LOG(3, (THIS_FILE, "SIP UDP transport id=%d (STUN: %s)", newId, usable ? "on" : "off"));
     return usable;
 }
 
@@ -394,12 +394,12 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
                transport:(RedezPjsuaTransport)transport
                    error:(NSError **)error {
     if (!self.started) {
-        if (error) *error = RedezSimpleError(1, RedezTr(@"SIP 引擎尚未啟動", @"SIP engine is not running"));
+        if (error) *error = RedezSimpleError(1, @"SIP 引擎尚未啟動", @"SIP engine is not running");
         return NO;
     }
     if (transport != RedezPjsuaTransportUDP && transport != RedezPjsuaTransportTCP) {
         // TODO: Enable TLS after rebuilding PJSIP with OpenSSL.
-        if (error) *error = RedezSimpleError(2, RedezTr(@"尚未支援 TLS，請改用 UDP 或 TCP", @"TLS is not supported yet; use UDP or TCP"));
+        if (error) *error = RedezSimpleError(2, @"尚未支援 TLS，請改用 UDP 或 TCP", @"TLS is not supported yet; use UDP or TCP");
         return NO;
     }
     RedezRegisterThread();
@@ -426,8 +426,9 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
                                      authUser:authCopy password:passwordCopy transportId:tid
                                    stunUsable:stunUsable error:&addError]) {
                 NSString *reason = addError.localizedDescription ?: RedezTr(@"新增帳號失敗", @"Failed to add account");
+                NSString *logReason = addError.userInfo[NSDebugDescriptionErrorKey] ?: @"Failed to add account";
                 [self notify:^(id<RedezPjsuaDelegate> d) {
-                    [d pjsuaRegistrationChangedWithCode:0 reason:reason expires:0];
+                    [d pjsuaRegistrationChangedWithCode:0 reason:reason logReason:logReason expires:0];
                 }];
             }
         });
@@ -446,7 +447,7 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
                          error:(NSError **)error {
     RedezRegisterThread();
     if (tid == PJSUA_INVALID_ID) {
-        if (error) *error = RedezSimpleError(3, RedezTr(@"此傳輸協定無法使用", @"This transport is unavailable"));
+        if (error) *error = RedezSimpleError(3, @"此傳輸協定無法使用", @"This transport is unavailable");
         return NO;
     }
 
@@ -494,7 +495,7 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
     pjsua_acc_id accId = PJSUA_INVALID_ID;
     pj_status_t status = pjsua_acc_add(&acc, PJ_TRUE, &accId);  // pjsua copies the settings
     if (status != PJ_SUCCESS) {
-        if (error) *error = RedezError(status, RedezTr(@"新增帳號失敗", @"Failed to add account"));
+        if (error) *error = RedezError(status, @"新增帳號失敗", @"Failed to add account");
         return NO;
     }
     self.accountId = accId;
@@ -519,7 +520,7 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
     RedezRegisterThread();
     pj_status_t status = pjsua_acc_set_registration(self.accountId, PJ_TRUE);
     if (status != PJ_SUCCESS) {
-        PJ_LOG(2, (THIS_FILE, "重新送出 REGISTER 失敗：%d", status));
+        PJ_LOG(2, (THIS_FILE, "Failed to resend REGISTER: %d", status));
     }
     [self refreshBLF];
 }
@@ -533,7 +534,7 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
     pjsua_ip_change_param_default(&param);
     pj_status_t status = pjsua_handle_ip_change(&param);
     if (status != PJ_SUCCESS) {
-        PJ_LOG(2, (THIS_FILE, "處理網路變更失敗：%d，改為重新註冊", status));
+        PJ_LOG(2, (THIS_FILE, "Failed to handle the network change: %d; re-registering instead", status));
         pjsua_acc_set_registration(self.accountId, PJ_TRUE);
     }
 }
@@ -568,8 +569,8 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
 
     if (self.blfAccountId != self.accountId || self.blfNeedsRebuild) {
         if (self.blfBuddies.count > 0) {
-            PJ_LOG(3, (THIS_FILE, "BLF：%s，重建 %lu 個訂閱",
-                       self.blfNeedsRebuild ? "網路已變更" : "帳號已變更",
+            PJ_LOG(3, (THIS_FILE, "BLF: %s; rebuilding %lu subscription(s)",
+                       self.blfNeedsRebuild ? "network changed" : "account changed",
                        (unsigned long)self.blfBuddies.count));
         }
         [self removeAllBLF];
@@ -607,10 +608,10 @@ static void RedezIgnoreSTUNResult(const pj_stun_resolve_result *result) {
     [self.blfPendingTicks removeObjectForKey:uri];
     if (status == PJ_SUCCESS) {
         self.blfBuddies[uri] = @(bid);
-        PJ_LOG(4, (THIS_FILE, "BLF：訂閱 %s（buddy %d）", uri.UTF8String, bid));
+        PJ_LOG(4, (THIS_FILE, "BLF: subscribing to %s (buddy %d)", uri.UTF8String, bid));
         return YES;
     }
-    PJ_PERROR(2, (THIS_FILE, status, "BLF：無法訂閱 %s", uri.UTF8String));
+    PJ_PERROR(2, (THIS_FILE, status, "BLF: could not subscribe to %s", uri.UTF8String));
     RedezPjsuaBLFInfo *info = [RedezPjsuaBLFInfo new];
     info.uri = uri;
     info.subscriptionState = @"TERMINATED";
@@ -682,7 +683,7 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
                     pj_status_t status = pjsip_dlg_event_initiate(sub, RedezBLFRefreshExpires, &tdata);
                     if (status == PJ_SUCCESS) status = pjsip_dlg_event_send_request(sub, tdata);
                     if (status != PJ_SUCCESS) {
-                        PJ_PERROR(3, (THIS_FILE, status, "BLF：buddy %d 無法送出更新的 SUBSCRIBE", bid));
+                        PJ_PERROR(3, (THIS_FILE, status, "BLF: buddy %d could not send the refresh SUBSCRIBE", bid));
                     }
                     outcome = status == PJ_SUCCESS ? RedezBLFRefreshOutcomeSent : RedezBLFRefreshOutcomeFailed;
                     break;
@@ -756,7 +757,7 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
                 break;
         }
         if (recreate) {
-            PJ_LOG(3, (THIS_FILE, "BLF：重新建立 %s 的訂閱", uri.UTF8String));
+            PJ_LOG(3, (THIS_FILE, "BLF: recreating the subscription to %s", uri.UTF8String));
             pjsua_buddy_del(bid);
             [self.blfBuddies removeObjectForKey:uri];
             if ([self addBLFBuddy:uri]) {
@@ -797,7 +798,7 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
         cfg.mwi_expires = (cfg.mwi_expires == RedezMWIExpires) ? RedezMWIExpires + 1 : RedezMWIExpires;
         pj_status_t status = pjsua_acc_modify(self.accountId, &cfg);
         ok = (status == PJ_SUCCESS);
-        if (!ok) PJ_LOG(2, (THIS_FILE, "語音信箱更新訂閱失敗：%d", status));
+        if (!ok) PJ_LOG(2, (THIS_FILE, "Voicemail subscription refresh failed: %d", status));
     }
     pj_pool_release(pool);
     return ok;
@@ -805,7 +806,7 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
 
 - (NSInteger)makeCall:(NSString *)uri error:(NSError **)error {
     if (!self.started || self.accountId == PJSUA_INVALID_ID) {
-        if (error) *error = RedezSimpleError(4, RedezTr(@"尚未設定帳號", @"No account is set up"));
+        if (error) *error = RedezSimpleError(4, @"尚未設定帳號", @"No account is set up");
         return -1;
     }
     RedezRegisterThread();
@@ -814,11 +815,11 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
     opt.aud_cnt = 1;
     opt.vid_cnt = 0;
     pj_str_t dst = RedezPjStr(uri);
-    PJ_LOG(3, (THIS_FILE, "撥號：%s（帳號 %d）", uri.UTF8String, self.accountId));
+    PJ_LOG(3, (THIS_FILE, "Dialing: %s (account %d)", uri.UTF8String, self.accountId));
     pjsua_call_id callId = PJSUA_INVALID_ID;
     pj_status_t status = pjsua_call_make_call(self.accountId, &dst, &opt, NULL, NULL, &callId);
     if (status != PJ_SUCCESS) {
-        if (error) *error = RedezError(status, RedezTr(@"撥號失敗", @"Call failed"));
+        if (error) *error = RedezError(status, @"撥號失敗", @"Call failed");
         return -1;
     }
     return callId;
@@ -829,7 +830,7 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
     RedezRegisterThread();
     pj_status_t status = pjsua_call_answer((pjsua_call_id)callId, 200, NULL, NULL);
     if (status != PJ_SUCCESS) {
-        if (error) *error = RedezError(status, RedezTr(@"接聽失敗", @"Answer failed"));
+        if (error) *error = RedezError(status, @"接聽失敗", @"Answer failed");
         return NO;
     }
     return YES;
@@ -841,7 +842,7 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
     if (!pjsua_call_is_active((pjsua_call_id)callId)) return YES;
     pj_status_t status = pjsua_call_hangup((pjsua_call_id)callId, 0, NULL, NULL);
     if (status != PJ_SUCCESS) {
-        if (error) *error = RedezError(status, RedezTr(@"掛斷失敗", @"Hang up failed"));
+        if (error) *error = RedezError(status, @"掛斷失敗", @"Hang up failed");
         return NO;
     }
     return YES;
@@ -854,7 +855,7 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
         ? pjsua_call_set_hold((pjsua_call_id)callId, NULL)
         : pjsua_call_reinvite((pjsua_call_id)callId, PJSUA_CALL_UNHOLD, NULL);
     if (status != PJ_SUCCESS) {
-        if (error) *error = RedezError(status, hold ? RedezTr(@"保留失敗", @"Hold failed") : RedezTr(@"取消保留失敗", @"Resume failed"));
+        if (error) *error = RedezError(status, hold ? @"保留失敗" : @"取消保留失敗", hold ? @"Hold failed" : @"Resume failed");
         return NO;
     }
     return YES;
@@ -891,7 +892,7 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
         pj_status_t status = pjsua_set_snd_dev(PJMEDIA_AUD_DEFAULT_CAPTURE_DEV,
                                                PJMEDIA_AUD_DEFAULT_PLAYBACK_DEV);
         if (status != PJ_SUCCESS) {
-            PJ_PERROR(1, (THIS_FILE, status, "開啟音訊裝置失敗"));
+            PJ_PERROR(1, (THIS_FILE, status, "Failed to open the audio device"));
         }
     } else {
         pjsua_set_no_snd_dev();
@@ -906,7 +907,7 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
 
 - (BOOL)sendMessage:(NSString *)text to:(NSString *)uri token:(NSInteger)token error:(NSError **)error {
     if (!self.started || self.accountId == PJSUA_INVALID_ID) {
-        if (error) *error = RedezSimpleError(4, RedezTr(@"尚未設定帳號", @"No account is set up"));
+        if (error) *error = RedezSimpleError(4, @"尚未設定帳號", @"No account is set up");
         return NO;
     }
     RedezRegisterThread();
@@ -914,7 +915,7 @@ static RedezBLFRefreshOutcome RedezRefreshBuddyDlgEvent(pjsua_buddy_id bid, int 
     pj_str_t body = RedezPjStr(text);
     pj_status_t status = pjsua_im_send(self.accountId, &to, NULL, &body, NULL, (void *)(intptr_t)token);
     if (status != PJ_SUCCESS) {
-        if (error) *error = RedezError(status, RedezTr(@"傳送訊息失敗", @"Failed to send message"));
+        if (error) *error = RedezError(status, @"傳送訊息失敗", @"Failed to send message");
         return NO;
     }
     return YES;
@@ -930,7 +931,7 @@ static void RedezOnRegState2(pjsua_acc_id acc_id, pjsua_reg_info *info) {
     // pjsua_handle_ip_change (which unregisters and then registers again when the network changes).
     // If it were reported as "signed out", the standby check would wrongly register again, triggering another unregister in an endless loop.
     if (!info->renew) {
-        PJ_LOG(4, (THIS_FILE, "帳號 %d 取消註冊結果：%d（不回報）", acc_id,
+        PJ_LOG(4, (THIS_FILE, "Account %d unregister result: %d (not reported)", acc_id,
                    info->cbparam ? info->cbparam->code : 0));
         return;
     }
@@ -948,7 +949,7 @@ static void RedezOnRegState2(pjsua_acc_id acc_id, pjsua_reg_info *info) {
         // Late callback for an account that was deleted (or while a new one is being prepared): ignore
         if (s.registrationPending || acc_id != s.accountId) return;
         [s notify:^(id<RedezPjsuaDelegate> d) {
-            [d pjsuaRegistrationChangedWithCode:code reason:reason expires:expires];
+            [d pjsuaRegistrationChangedWithCode:code reason:reason logReason:reason expires:expires];
         }];
         // Create BLF subscriptions (or rebuild them after a network change) only once registered
         if (code / 100 == 2 && expires > 0) [s syncBLF];
@@ -968,7 +969,7 @@ static void RedezOnIncomingCall(pjsua_acc_id acc_id, pjsua_call_id call_id, pjsi
     NSString *remote = RedezString(&ci.remote_info);
     [RedezPjsua.shared notify:^(id<RedezPjsuaDelegate> d) {
         [d pjsuaCall:call_id changedPhase:RedezPjsuaCallPhaseIncoming
-              remote:remote lastCode:0 lastReason:@""];
+              remote:remote lastCode:0 lastReason:@"" logReason:@""];
     }];
     pjsua_call_answer(call_id, 180, NULL, NULL);   // Answer 180 Ringing
 }
@@ -993,19 +994,22 @@ static void RedezOnCallState(pjsua_call_id call_id, pjsip_event *e) {
     }
     NSString *remote = RedezString(&ci.remote_info);
     NSString *reason = RedezString(&ci.last_status_text);
+    NSString *logReason = reason;
     NSInteger code = ci.last_status;
     if (phase == RedezPjsuaCallPhaseDisconnected && code == PJSIP_SC_REQUEST_TIMEOUT) {
         // Tell the two kinds of 408 apart: a local timer expired (no response from the PBX at all, usually an address or transport problem),
         // or the PBX itself answered 408 (usually the called extension didn't respond).
         BOOL localTimeout = (e != NULL && e->type == PJSIP_EVENT_TSX_STATE &&
                              e->body.tsx_state.type == PJSIP_EVENT_TIMER);
+        logReason = [reason stringByAppendingString:
+                     localTimeout ? @" (no response from PBX, local timeout)" : @" (PBX replied: callee did not answer)"];
         reason = [reason stringByAppendingString:
                   localTimeout ? RedezTr(@"（PBX 無回應，本機逾時）", @" (no response from PBX, local timeout)") : RedezTr(@"（PBX 回覆，被叫端無回應）", @" (PBX replied: callee did not answer)")];
-        PJ_LOG(2, (THIS_FILE, "通話 %d 結束：408，%s", call_id,
-                   localTimeout ? "本機逾時（未收到 PBX 任何回應）" : "PBX 回覆 408"));
+        PJ_LOG(2, (THIS_FILE, "Call %d ended: 408, %s", call_id,
+                   localTimeout ? "local timeout (no response from the PBX)" : "PBX replied 408"));
     }
     [RedezPjsua.shared notify:^(id<RedezPjsuaDelegate> d) {
-        [d pjsuaCall:call_id changedPhase:phase remote:remote lastCode:code lastReason:reason];
+        [d pjsuaCall:call_id changedPhase:phase remote:remote lastCode:code lastReason:reason logReason:logReason];
     }];
 }
 
@@ -1060,7 +1064,7 @@ static void RedezOnBuddyDlgEventState(pjsua_buddy_id buddy_id) {
     blf.remoteIdentity = RedezString(&info.remote_identity);
     blf.terminationCode = info.sub_term_code;
     blf.terminationReason = RedezString(&info.sub_term_reason);
-    PJ_LOG(4, (THIS_FILE, "BLF %s：訂閱=%s dialog=%s 方向=%s", blf.uri.UTF8String,
+    PJ_LOG(4, (THIS_FILE, "BLF %s: subscription=%s dialog=%s direction=%s", blf.uri.UTF8String,
                blf.subscriptionState.UTF8String, blf.dialogState.UTF8String, blf.direction.UTF8String));
     RedezPjsua *s = RedezPjsua.shared;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -1082,7 +1086,7 @@ static void RedezOnMWIInfo(pjsua_acc_id acc_id, pjsua_mwi_info *mwi_info) {
                                       encoding:NSUTF8StringEncoding] ?: @"";
     }
     BOOL solicited = mwi_info->evsub != NULL;
-    PJ_LOG(4, (THIS_FILE, "語音信箱 NOTIFY（%s）：%s", solicited ? "訂閱" : "PBX 主動",
+    PJ_LOG(4, (THIS_FILE, "Voicemail NOTIFY (%s): %s", solicited ? "subscribed" : "unsolicited",
                [text stringByReplacingOccurrencesOfString:@"\r\n" withString:@" | "].UTF8String));
     RedezPjsua *s = RedezPjsua.shared;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -1104,7 +1108,7 @@ static void RedezOnMWIState(pjsua_acc_id acc_id, pjsip_evsub *evsub) {
         const pj_str_t *r = pjsip_evsub_get_termination_reason(evsub);
         if (r) reason = RedezString(r);
     }
-    PJ_LOG(4, (THIS_FILE, "語音信箱訂閱：%s %s", state.UTF8String, reason.UTF8String));
+    PJ_LOG(4, (THIS_FILE, "Voicemail subscription: %s %s", state.UTF8String, reason.UTF8String));
     RedezPjsua *s = RedezPjsua.shared;
     dispatch_async(dispatch_get_main_queue(), ^{
         if (acc_id != s.accountId) return;
@@ -1122,7 +1126,7 @@ static void RedezOnPagerStatus(pjsua_call_id call_id, const pj_str_t *to, const 
     NSInteger token = (NSInteger)(intptr_t)user_data;
     if (token <= 0 || status < 200) return;
     NSString *why = reason ? RedezString(reason) : @"";
-    PJ_LOG(4, (THIS_FILE, "訊息 %ld 回應：%d %s", (long)token, status, why.UTF8String));
+    PJ_LOG(4, (THIS_FILE, "Message %ld response: %d %s", (long)token, status, why.UTF8String));
     RedezPjsua *s = RedezPjsua.shared;
     dispatch_async(dispatch_get_main_queue(), ^{
         id<RedezPjsuaDelegate> d = s.delegate;

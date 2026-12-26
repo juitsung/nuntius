@@ -6,7 +6,7 @@ import UIKit
 /// Simplified Chinese is converted from the Traditional source text.
 ///
 /// Usage: `tr("Traditional Chinese", "English")`.
-/// Diagnostics log lines stay in Chinese for support staff and are not translated.
+/// The diagnostics log is always in English, whatever the UI language: never log tr() text (see LogText).
 enum AppLanguage: String, CaseIterable, Identifiable {
     case system = "system"
     case chinese = "zh-TW"

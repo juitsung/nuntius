@@ -10,7 +10,7 @@ final class VoicemailNotifier {
     /// Updates the app icon badge from the new message count (0 = clear)
     func setBadge(_ count: Int) {
         UNUserNotificationCenter.current().setBadgeCount(max(0, count)) { error in
-            if let error { DiagnosticsLog.log("更新圖示徽章失敗：\(error.localizedDescription)") }
+            if let error { DiagnosticsLog.log("Failed to update the icon badge: \(LogText.describe(error))") }
         }
     }
 

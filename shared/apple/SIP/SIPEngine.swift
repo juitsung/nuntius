@@ -9,6 +9,8 @@ struct CallInfo: Identifiable, Equatable {
     var isMuted = false
     var isSpeaker = false
     var startedAt: Date?
+    /// English version of the end reason (for the diagnostics log; the UI shows the text in State.ended)
+    var endReasonForLog: String?
 }
 
 struct SIPTextMessage: Identifiable, Equatable, Codable {

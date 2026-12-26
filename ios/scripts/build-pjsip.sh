@@ -42,7 +42,7 @@ log() { printf '\n==> %s\n' "$*"; }
 download() {
   mkdir -p "$SRC_DIR"
   if [[ ! -f "$TARBALL" ]]; then
-    log "下載 pjproject $PJ_VERSION"
+    log "Downloading pjproject $PJ_VERSION"
     curl -fL --retry 3 -o "$TARBALL.part" \
       "https://github.com/pjsip/pjproject/archive/refs/tags/$PJ_VERSION.tar.gz"
     mv "$TARBALL.part" "$TARBALL"
@@ -71,7 +71,7 @@ EOF
 build_one() {
   local name="$1" platform="$2" arch="$3" min_flag="$4"
   local dir="$BUILD_DIR/$name"
-  log "建置 $name（$platform / $arch）"
+  log "Building $name ($platform / $arch)"
   rm -rf "$dir"
   mkdir -p "$dir"
   tar xzf "$TARBALL" -C "$dir" --strip-components=1
@@ -111,20 +111,20 @@ build_one ios-arm64        iPhoneOS        arm64  "-miphoneos-version-min=$MIN_I
 build_one sim-arm64        iPhoneSimulator arm64  "-mios-simulator-version-min=$MIN_IOS_VERSION"
 build_one sim-x86_64       iPhoneSimulator x86_64 "-mios-simulator-version-min=$MIN_IOS_VERSION"
 
-log "合併模擬器架構（arm64 + x86_64）"
+log "Merging simulator architectures (arm64 + x86_64)"
 mkdir -p "$BUILD_DIR/sim-universal"
 xcrun lipo -create "$BUILD_DIR/sim-arm64/libpjsip.a" "$BUILD_DIR/sim-x86_64/libpjsip.a" \
   -output "$BUILD_DIR/sim-universal/libpjsip.a"
 
-log "整理標頭檔"
+log "Collecting headers"
 copy_headers "$BUILD_DIR/ios-arm64" "$BUILD_DIR/headers-ios"
 copy_headers "$BUILD_DIR/sim-arm64" "$BUILD_DIR/headers-sim"
 
-log "產生 $OUTPUT"
+log "Creating $OUTPUT"
 rm -rf "$OUTPUT"
 xcodebuild -create-xcframework \
   -library "$BUILD_DIR/ios-arm64/libpjsip.a"     -headers "$BUILD_DIR/headers-ios" \
   -library "$BUILD_DIR/sim-universal/libpjsip.a" -headers "$BUILD_DIR/headers-sim" \
   -output "$OUTPUT"
 
-log "完成：$OUTPUT（pjproject $PJ_VERSION）"
+log "Done: $OUTPUT (pjproject $PJ_VERSION)"

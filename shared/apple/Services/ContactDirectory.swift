@@ -45,7 +45,7 @@ final class ContactDirectory {
     func requestAccess(completion: @escaping @MainActor (Bool) -> Void) {
         store.requestAccess(for: .contacts) { granted, _ in
             Task { @MainActor in
-                DiagnosticsLog.log("聯絡人權限：\(granted ? "已允許" : "未允許")")
+                DiagnosticsLog.log("Contacts permission: \(granted ? "granted" : "not granted")")
                 if granted { self.reload() }
                 completion(granted)
             }

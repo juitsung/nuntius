@@ -35,10 +35,10 @@ struct NativeIntegrationSettings: Equatable {
     /// For the diagnostics log: lists the settings that differ from old
     func changes(from old: NativeIntegrationSettings) -> [String] {
         var out: [String] = []
-        func add(_ name: String, _ a: Bool, _ b: Bool) { if a != b { out.append("\(name)=\(b ? "開" : "關")") } }
-        add("原生通話畫面", old.callKitEnabled, callKitEnabled)
-        add("通話記錄", old.showInRecents, showInRecents)
-        add("聯絡人名稱", old.contactNames, contactNames)
+        func add(_ name: String, _ a: Bool, _ b: Bool) { if a != b { out.append("\(name)=\(b ? "on" : "off")") } }
+        add("nativeCallScreen", old.callKitEnabled, callKitEnabled)
+        add("showInRecents", old.showInRecents, showInRecents)
+        add("contactNames", old.contactNames, contactNames)
         return out
     }
 }
